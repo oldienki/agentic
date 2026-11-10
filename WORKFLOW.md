@@ -226,6 +226,7 @@ The exact commands for formatting, tests, and lint are language-specific. Read t
 | Go | [go/GO_WORKFLOW.md](go/GO_WORKFLOW.md) |
 | Python | [python/PYTHON_WORKFLOW.md](python/PYTHON_WORKFLOW.md) |
 | F# | [fs/FS_WORKFLOW.md](fs/FS_WORKFLOW.md) |
+| Bash | [bash/BASH_WORKFLOW.md](bash/BASH_WORKFLOW.md) |
 
 If the project's language has no dedicated workflow file, ask the user for the exact format, test, lint, and dependency-check commands before proceeding with Phase 4.
 

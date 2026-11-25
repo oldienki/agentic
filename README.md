@@ -287,4 +287,4 @@ agentic/
 
 - **Author:** Alexey Sudachan
 - **License:** MIT
-- **Original GitHub Repo:** https://github.com/sudachen/agentic
+- **Original GitHub Repo:** https://github.com/oldienki/agentic

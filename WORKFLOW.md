@@ -75,6 +75,8 @@ Phase 4 selects one of three gates for each task:
 Phase 4 and the language-specific workflow files define which change types select each gate.
 Phase 5 always runs the Final gate before archiving a plan.
 
+If `docs/TESTING_NOTES.md` exists at the repository root, consult it during Phase 2 test planning and before any Final gate that includes e2e coverage. It documents how to run the project's existing end-to-end testing infrastructure; prefer those documented commands and suites over ad-hoc harnesses, and record e2e results in the plan's Final Verification section.
+
 ---
 
 ## Writing Style Standard
@@ -136,7 +138,7 @@ Create a single plan and tracking file in the `project/` directory at the reposi
   1. **Feature Summary:** One-paragraph description of what is being built.
   2. **Scope:** What is included and explicitly excluded. 
   3. **Architecture & Technical Blueprint:** High-level architectural decisions, data structures, type signatures, and module boundaries. Must provide enough detail for a fresh AI session to understand the overall design without prior chat context. 
-  4. **Testing Strategy:** Required test coverage (Happy path, Edge cases, Failure modes, Property/Snapshot tests if applicable). 
+  4. **Testing Strategy:** Required test coverage (Happy path, Edge cases, Failure modes, Property/Snapshot tests if applicable). If `docs/TESTING_NOTES.md` exists at the repository root, read it and plan end-to-end coverage on the existing e2e infrastructure it documents (runner scripts, suites, topology, timing expectations); reference the specific e2e test files or suites the plan extends or adds. 
   5. **Execution Tasks:** Ordered list of tasks with detailed specifications and tracking logs (see Phase 3). 
   6. **Dependencies:** Packages, modules, or external systems affected. 
   7. **Acceptance Criteria:** How to know the feature is complete (including passing test criteria). 

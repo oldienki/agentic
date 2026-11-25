@@ -15,6 +15,7 @@ Before starting any new task, check `project/` for existing `PLAN_*.md` files th
 | Code Review / PR Audit / Diff Inspection | Read and execute the Multi-Pass Role-Based Review Workflow | `agentic/{{lang}}/REVIEW.md` |
 | Architecture Extraction / Reverse Engineering / System Map | Read and execute the Architecture Extraction Guide | `agentic/REVERSE.md` |
 | Architecture Change Proposal | Read and execute the Architecture Change Proposal Workflow | `agentic/ARCHITECT.md` |
+| Proposal Validation / Verify Proposal Against Codebase | Read and execute the Proposal Validation Workflow | `agentic/VALIDATE.md` |
 | Documentation / Explanation / Questions about existing code | Answer directly using codebase exploration tools. Do NOT invoke a workflow. | N/A |
 
 When a workflow is assigned, follow its phases strictly. Do NOT skip phases even for "small" changes.
@@ -63,4 +64,4 @@ When a workflow is assigned, follow its phases strictly. Do NOT skip phases even
 
 - **Author:** Alexey Sudachan
 - **License:** MIT
-- **Original GitHub Repo:** https://github.com/sudachen/agentic
+- **Original GitHub Repo:** https://github.com/oldienki/agentic

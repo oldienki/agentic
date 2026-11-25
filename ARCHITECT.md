@@ -4,6 +4,8 @@ This document defines the workflow for creating architecture change proposals.
 An architecture change proposal is a document that describes a planned change to the system architecture before any code is written.
 The proposal lives in `docs/proposals/` until it is implemented or deleted, and uses a human-readable name.
 
+When the user asks to validate a proposal, execute the Proposal Validation Workflow defined in [VALIDATE.md](VALIDATE.md), which checks the proposal against the existing codebase for pitfalls, internal conflicts, and high-risk changes.
+
 ## Proposal File Location
 
 Active proposal files live in the `docs/proposals/` directory at the repository root.
@@ -85,6 +87,8 @@ Prepare a concise summary of the proposed architecture change. Apply domain cons
 - **Key decisions:** The primary architectural choices the proposal makes.
 - **Trade-off summary:** The main benefits and costs, in brief.
 - **High-level implementation approach:** How a future implementation would proceed, in broad strokes.
+- **Approach rationale:** Why this approach was chosen over alternatives, in terms an implementer without prior context can understand.
+- **Key references:** Documentation, source files, or external material the implementer should read first.
 
 ### 2.2 Present to the User
 
@@ -165,7 +169,8 @@ Include only the components, data flows, and invariants the proposal affects.
 
 ## 4. Proposed Changes
 
-Describe how the architecture must change.
+Describe how the architecture must change, and explain **why** the chosen approach is the right one.
+Write for an implementer who has no prior context: they may be a less capable model, a model with a different knowledge set, or a person unfamiliar with the problem domain. Do not assume the reader knows the technologies, patterns, or codebase conventions involved.
 Cover each of the following:
 - **Structural changes:** New, removed, or reorganized modules, layers, or components.
 - **Data and type changes:** New types, changed interfaces, or modified serde boundaries.
@@ -195,7 +200,9 @@ Describe how the change can be implemented.
 Break the work into ordered phases or tasks. For each:
 - **Goal:** What the phase accomplishes.
 - **Files to touch:** Which files the phase creates or modifies.
-- **Approach:** The key technical steps.
+- **Approach:** The key technical steps, explained concretely enough that an implementer without prior context can execute them. Where a step relies on a non-obvious technique or tool, briefly explain how to apply it rather than only naming it.
+- **Tips and hints:** Practical guidance for the implementer: common pitfalls, gotchas, ordering constraints, commands to run, and what to check when something goes wrong.
+- **References:** Links or paths to documentation, existing code examples in the repository, or external material the implementer should consult for the step. Prefer specific anchors (file paths, function names, doc section titles) over generic pointers.
 
 Reference the Planning and Execution Workflow (`agentic/WORKFLOW.md`) as the process for executing the implementation.
 Architecture proposals typically trigger High-Risk Categories as defined in `agentic/WORKFLOW.md` (concurrency or shared state, public API or interface, database schema or migration).
@@ -203,17 +210,28 @@ These require the Standard change plan tier in `project/PLAN_<name>.md`.
 Tasks listed here become execution tasks in `PLAN_<name>.md`.
 Note: `project/` plan files are local-only and not tracked by Git. Reference them by name, not by link.
 
-## 7. Testing Strategy
+## 7. Implementation Guidance
+
+Provide a self-contained briefing for whoever implements this proposal. Assume the implementer does not share the author's knowledge. Include:
+- **Approach rationale:** Why the proposed approach was chosen, in plain terms. Explain the key idea behind each major decision so the implementer can recognize when reality diverges from the plan and adapt correctly instead of improvising.
+- **Prerequisites:** Concepts, technologies, or codebase areas the implementer must understand before starting, with pointers to where to learn or read about them (docs, source files, external references).
+- **Tips and hints:** Cross-cutting practical advice not tied to a single task: conventions to follow, mistakes to avoid, useful commands, debugging hints.
+- **Reference material:** A consolidated list of documentation references — internal docs, key source files, external specifications or guides — with a one-line note on what each is useful for.
+
+## 8. Testing Strategy
+
+If `docs/TESTING_NOTES.md` exists at the repository root, read it before writing this section. It documents the project's existing end-to-end testing infrastructure (topology, runner scripts, test suites, timing expectations) and how e2e tests validate a plan. Plan e2e coverage on top of that existing infrastructure instead of inventing new harnesses.
 
 Describe how the change can be tested. Cover:
 - **Unit tests:** Which modules or functions need new tests.
 - **Integration tests:** Which cross-component or API boundary tests the change requires.
+- **End-to-end tests:** Which existing e2e suites or test files (per `docs/TESTING_NOTES.md`, when present) the change extends or adds, and which acceptance criteria they express.
 - **Invariant checks:** Which architectural invariants the change introduces, modifies, or removes.
 - **Migration or rollback tests:** Apply when the change alters data layout, storage, or public API.
 
 These invariant and test checks become Acceptance Criteria in `project/PLAN_<name>.md` (local-only file; reference by name, not by link).
 
-## 8. Open Questions
+## 9. Open Questions
 
 List questions that remain unresolved at the time of writing.
 Mark each as `blocking` or `non-blocking`.
@@ -233,12 +251,13 @@ created ──(plan finished)──> implemented   [file moves to docs/proposals
 created ──(user discards)──> deleted       [file removed from docs/proposals/]
 ```
 
-While a proposal is `created`, amend it in place at the user's request — including when a newer idea replaces it. Do not keep replaced or rejected proposals; delete them.
+While a proposal is `created`, amend it in place at the user's request — including when a newer idea replaces it, and when validation findings under [VALIDATE.md](VALIDATE.md) are resolved. Do not keep replaced or rejected proposals; delete them.
 An `implemented` proposal is a historical record. Do not amend it; write a new proposal instead.
 
 When the user triggers the Planning and Execution Workflow to implement a proposal:
 - The plan file in `project/PLAN_<name>.md` must reference the proposal file in its Feature Summary.
-- Transfer tasks from Section 6 and invariant checks from Section 7 into the plan file.
+- Transfer tasks from Section 6 and invariant checks from Section 8 into the plan file.
+- Carry the guidance from Section 7 (rationale, prerequisites, tips, references) into the plan file so the implementer has it at hand during execution.
 - `agentic/WORKFLOW.md` Phase 5 moves the proposal to `docs/proposals/done/` when the plan is finalized.
 
 ---
@@ -276,5 +295,6 @@ The agent's work is complete when all items are checked:
 - [ ] The user agreed to the proposal terms and requested no further improvements.
 - [ ] The proposal file exists at `docs/proposals/<short_readable_name>.md` with Status `created` and a `Created` date.
 - [ ] The proposal file contains every section from the Proposal Document Template.
+- [ ] The proposal explains the chosen approach, practical tips, and references well enough that an implementer without the author's context can execute it.
 - [ ] The proposal conforms to [STYLE.md](STYLE.md).
 - [ ] The proposal file is committed to Git.

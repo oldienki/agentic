@@ -60,6 +60,15 @@ A 3-phase workflow that governs how AI agents create architecture change proposa
 
 Each proposal has exactly one of two states: `created` or `implemented`. A proposal lives in `docs/proposals/` only until it is implemented or deleted; there is no registry file. A `created` proposal may trigger the Planning and Execution Workflow (`WORKFLOW.md`) for implementation. When the associated plan is finalized (`WORKFLOW.md` Phase 5), the proposal's `Implemented` date is recorded and the file moves to `docs/proposals/done/<yymmdd>_<name>.md` with Status `implemented`, so the archive sorts by finalization date.
 
+### 4. Technical Article Writing (`ARTICLE.md`)
+
+A 4-phase workflow for writing human-facing technical articles and topic pages in `docs/` (`docs/articles/<slug>.md` or `docs/<slug>.md`). Unlike technical documents and specifications that formalize exact formats and behavior for agents or implementers, an article explains the core problem, general mechanism, and main difficulties in plain, readable prose—leaving non-essential implementation details behind links to technical docs and source code:
+
+- **Phase 1 — Scope and Grounding:** Explore the codebase and existing `docs/` to verify how the feature or subsystem actually works.
+- **Phase 2 — Distill the Core Narrative:** Separate essential principles and challenges from implementation minutiae.
+- **Phase 3 — Draft the Article:** Write a concise, human-readable explanation covering the problem, core mechanism, trade-offs, and links to technical docs and source files.
+- **Phase 4 — Readability and Accuracy Review:** Verify clarity, factual accuracy against the codebase, and working reference links.
+
 ### Review Roles
 
 Specialist roles are defined per language in `<lang>/review_roles/`. Each language ships a role set tailored to its idioms:
@@ -71,7 +80,9 @@ Each role file contains: persona definition, 5-pillar inspection checklist, 4 an
 
 ### Writing Style Standard
 
-All plans, reviews, and documentation produced under the agentic workflow follow [STYLE.md](STYLE.md). The standard defines ASD-STE100-inspired rules: active voice, one idea per sentence, maximum 25 words per sentence, present tense, one term per concept, and no vague qualifiers. Technical nomenclature (package names, type names, function names, tool names) is exempt.
+All plans, reviews, and technical specifications produced under the agentic workflow follow [STYLE.md](STYLE.md). The standard defines ASD-STE100-inspired rules: active voice, one idea per sentence, maximum 25 words per sentence, present tense, one term per concept, and no vague qualifiers. Technical nomenclature (package names, type names, function names, tool names) is exempt.
+
+Human-facing articles produced under [ARTICLE.md](ARTICLE.md) are exempt from these rigid sentence limits and optimize for natural readability instead.
 
 ## How to Use
 
@@ -185,6 +196,15 @@ Tell your AI agent the main idea of an architecture change you want to make. The
 4. Iterate on the terms until you agree and request no further improvements.
 5. Create a proposal document at `docs/proposals/<short_readable_name>.md` and commit it to Git (Phase 3).
 
+### Triggering the Article Workflow
+
+Tell your AI agent the topic you want explained in a human-facing article (for example, "write an article explaining how i18n works in this project"). The agent will:
+1. Read `agentic/ARTICLE.md`.
+2. Explore the codebase and existing `docs/` to ground the explanation in how the system actually works (Phase 1).
+3. Distill the problem, core mechanism, and key challenges while leaving implementation minutiae behind links (Phase 2).
+4. Draft the article in `docs/articles/<slug>.md` (or `docs/<slug>.md`) in natural, readable prose (Phase 3).
+5. Review readability, accuracy, and reference links before finishing (Phase 4).
+
 ### Customizing Roles
 
 Review roles are defined per language in `<lang>/review_roles/`. Roles currently exist for Rust and F#; Go and Python review roles do not exist yet. Each role file is self-contained. To customize:
@@ -229,6 +249,7 @@ If your project's language has no `agentic/<lang>/REVIEW.md` file, remove the re
 agentic/
 ├── WORKFLOW.md                   ← Feature implementation workflow (Phases 0–5)
 ├── ARCHITECT.md                  ← Architecture change proposal workflow (Phases 1–3)
+├── ARTICLE.md                    ← Technical article writing workflow (human-facing docs)
 ├── REVERSE.md                    ← Architecture extraction / reverse engineering guide
 ├── STYLE.md                      ← Writing style standard (ASD-STE100-inspired)
 ├── README.md                     ← This file

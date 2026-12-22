@@ -23,7 +23,7 @@ Before generating diagrams and descriptions, perform a 4-step preliminary scan:
 ### 1. High-Level Design
 * Extract entrypoints and assemble the subsystem tree.
 * Analyze external dependencies, configuration files, and environment variables.
-* Construct a high-level component diagram (Mermaid `graph TD` or `C4Context`).
+* Construct a high-level component diagram (Mermaid `graph TD` or `flowchart TD`).
 
 ### 2. External Integrations and System Boundaries
 * Identify external services: databases, message brokers, HTTP/gRPC APIs, third-party SDKs.
@@ -53,15 +53,11 @@ Before decomposing modules, be sure to apply recommendations from the relevant f
 * **Size:** No more than 30 nodes per diagram. If exceeded — break down into subdiagrams with references.
 * **Node Naming:** Short identifiers (`A`, `B`, `SVC`), display-label in square brackets: `A[Order Matcher]`.
 * **Diagram Types:**
-  * `graph TD` / `flowchart TD` — Control flows and components.
+  * `graph TD` / `flowchart TD` / `flowchart LR` — Control flows, components, and system context.
   * `sequenceDiagram` — Interaction scenarios.
   * `stateDiagram-v2` — State machines and domain entity state transitions.
   * `classDiagram` — Domain model and type hierarchies.
-  * `C4Context` / `C4Container` — System context with external actors and containers.
-* **C4 Diagram Syntax:** C4 diagrams use their own DSL, not flowchart syntax.
-  * Define actors/systems with `Person(alias, "Label", "Description")`, `System(alias, "Label", "Description")`, `Container(alias, "Label", "Technology", "Description")`.
-  * Define relationships with `Rel(source, target, "Label")` — **not** `source -->|label| target`. Flowchart arrow syntax (`-->`, `-->|...|`) causes lexical errors in C4 diagrams.
-  * Do **not** use double-dashes (`--`) inside C4 edge labels or descriptions; they are interpreted as arrow syntax. Use `submit / cancel` instead of `--submit / --cancel`.
+* **Prohibited Diagram Types:** Do **not** use `C4*` diagrams (`C4Context`, `C4Container`, etc.); they render unreadably. Use `flowchart TD` or `flowchart LR` instead.
 
 ## Incremental Updates
 * If `docs/ARCHITECTURE.md` already exists, compare current code state with git history since the last generation.
@@ -95,7 +91,7 @@ flowchart TD
 External services, interaction protocols, trust boundaries, and security.
 
 \`\`\`mermaid
-C4Context
+flowchart LR
     %% External systems and users
 \`\`\`
 

@@ -1,0 +1,57 @@
+name: Build and Publish Ghidra MCP Image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ghidra/**"
+      - ".github/workflows/ghidra-mcp.yml"
+  workflow_dispatch:
+    inputs:
+      base_image:
+        description: "Base pyghidra-mcp image"
+        required: false
+        default: "ghcr.io/clearbluejar/pyghidra-mcp:latest"
+        type: string
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository_owner }}/ghidra-mcp
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./ghidra
+          file: ./ghidra/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            BASE_IMAGE=${{ inputs.base_image || 'ghcr.io/clearbluejar/pyghidra-mcp:latest' }}

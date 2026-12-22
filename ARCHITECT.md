@@ -254,6 +254,8 @@ created ──(user discards)──> deleted       [file removed from docs/propo
 While a proposal is `created`, amend it in place at the user's request — including when a newer idea replaces it, and when validation findings under [VALIDATE.md](VALIDATE.md) are resolved. Do not keep replaced or rejected proposals; delete them.
 An `implemented` proposal is a historical record. Do not amend it; write a new proposal instead.
 
+A proposal is temporary, and Git ignores `docs/proposals/done/`. Documentation in `docs/` and README files must not link to a proposal (see [STYLE.md](STYLE.md), References in Documentation). When a proposal is implemented, move every fact that readers need into the documentation. Refer to the implementing commits by hash.
+
 When the user triggers the Planning and Execution Workflow to implement a proposal:
 - The plan file in `project/PLAN_<name>.md` must reference the proposal file in its Feature Summary.
 - Transfer tasks from Section 6 and invariant checks from Section 8 into the plan file.
@@ -297,4 +299,5 @@ The agent's work is complete when all items are checked:
 - [ ] The proposal file contains every section from the Proposal Document Template.
 - [ ] The proposal explains the chosen approach, practical tips, and references well enough that an implementer without the author's context can execute it.
 - [ ] The proposal conforms to [STYLE.md](STYLE.md).
+- [ ] No document in `docs/` or README file links to the proposal.
 - [ ] The proposal file is committed to Git.

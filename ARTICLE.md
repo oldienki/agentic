@@ -30,7 +30,7 @@ Articles live inside `docs/` and are tracked by Git.
   - Match the naming convention (`kebab-case` or `snake_case`) already used in `docs/`.
   - Do not include dates or version numbers in the filename.
 - **Article language:** Write the article in the language the user requests (default to English when unspecified).
-- **Links:** Use standard relative Markdown links from the article file to existing technical documents and source files so readers can jump straight to the details.
+- **Links:** Use standard relative Markdown links from the article file to existing technical documents and source files so readers can jump straight to the details. Never link to a proposal (see [Proposals and Commits](#proposals-and-commits)).
 
 ---
 
@@ -49,12 +49,25 @@ Instead, optimize for clarity and human readability:
 
 ---
 
+## Proposals and Commits
+
+An article must not link to a proposal. This covers `docs/proposals/` and `docs/proposals/done/`.
+A proposal is temporary: Git ignores `docs/proposals/done/`, so a link to an implemented proposal breaks.
+
+- **Carry the information.** If the reader needs a fact, a decision, or a reason from a proposal, write it in the article. Do not replace the explanation with "see the proposal".
+- **Cite the commit.** The article may refer to the commit that implemented the logic. Write the short hash in code format, for example `4603513`, so the reader can run `git show` on it.
+- **Proposals are source material only.** You may read a proposal to learn the intent. Verify every claim against the code, then state it in the article.
+
+The same rule applies to other documents in `docs/` and to README files. See [STYLE.md](STYLE.md).
+
+---
+
 ## Phase 1 — Scope and Grounding
 
 Before drafting, ground the article in reality:
 
 1. **Identify the topic and audience.** Confirm what system element, concept, or problem the article covers, who will read it, and what language to write it in.
-2. **Explore the codebase and technical docs.** Read relevant files in `docs/` (`docs/ARCHITECTURE.md`, `docs/proposals/`, `docs/proposals/done/`) and the actual source code, configurations, and tests.
+2. **Explore the codebase and technical docs.** Read relevant files in `docs/` (`docs/ARCHITECTURE.md`, `docs/proposals/`, `docs/proposals/done/`) and the actual source code, configurations, and tests. Treat proposals as source material: copy the needed facts into the article and do not link to them. Find the implementing commits with `git log` and cite them by hash.
 3. **Trace the real mechanism.** Verify how the feature or subsystem works today—not how an outdated doc or guess suggests it works.
 4. **Clarify only what the codebase cannot answer.** If the focus, target audience, or destination path within `docs/` is ambiguous, ask the user concisely before drafting.
 
@@ -90,7 +103,7 @@ Adapt headings naturally to fit the topic and language, while covering these fiv
 4. **Main Difficulties & Trade-offs**
    - The key problems that arise in practice, what constraints force the current design, and what compromises were made.
 5. **Where to Look Next (References)**
-   - Direct links to authoritative technical documents (proposals, architecture docs, specs) and key source files, each with a one-line note on what details live there.
+   - Direct links to authoritative technical documents (architecture docs, specs) and key source files, each with a one-line note on what details live there. Do not link to proposals. Cite implementing commits by hash instead.
 
 ### Template Skeleton
 
@@ -116,8 +129,9 @@ Adapt headings naturally to fit the topic and language, while covering these fiv
 
 ## Further Reading & Implementation Details
 
-- **Technical specification / proposal:** [<doc-name>](<relative-path-to-doc>) — <what details it specifies>
+- **Technical specification:** [<doc-name>](<relative-path-to-doc>) — <what details it specifies>
 - **Core implementation:** [`<file-or-module>`](<relative-path-to-source>) — <what part of the mechanism lives here>
+- **History:** `<short-hash>` — <what the commit implemented>
 ```
 
 ---
@@ -131,6 +145,7 @@ Before finishing, verify the article against both the reader's needs and the cod
 - [ ] **Human-friendly prose:** Formulations are natural, clear, and free of stiff specification phrasing.
 - [ ] **Factually accurate:** Every statement about architecture, behavior, and constraints matches the actual repository.
 - [ ] **Valid references:** Every linked technical document and source path exists and points to the right place.
+- [ ] **No proposal links:** The article links to no file in `docs/proposals/`. Needed facts are stated in the article, and implementing commits are cited by hash. Each cited hash resolves with `git show`.
 - [ ] **Correct location:** The file lives inside `docs/` (`docs/articles/<slug>.md` or `docs/<slug>.md`).
 
 ---
@@ -141,4 +156,5 @@ Before finishing, verify the article against both the reader's needs and the cod
 - **Missing the "why" and difficulties:** Describing only the happy path or listing files without explaining the underlying problem and friction points.
 - **No trail to the details:** Writing a high-level essay with no links to the technical docs or source code where an engineer can verify specifics.
 - **Unverified assumptions:** Describing how something *probably* works instead of checking the real codebase and docs first.
+- **Link to a proposal:** Pointing the reader to `docs/proposals/` (or `done/`) instead of stating the needed facts. The link breaks when the proposal moves or is deleted.
 - **Code wall:** Pasting large source blocks when a two-sentence conceptual explanation and a file link communicate better.

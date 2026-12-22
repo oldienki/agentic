@@ -320,6 +320,10 @@ Before archiving:
 git mv docs/proposals/<name>.md docs/proposals/done/<yymmdd>_<name>.md
 git commit -m "Mark architecture proposal implemented: <name>"
 ```
+   Also check the documentation before you commit the move. Documents in `docs/` and README files must not link to the proposal. State the facts that readers need in the documents, and cite the implementing commits by hash (see [STYLE.md](STYLE.md), References in Documentation). Find leftover links with:
+```bash
+grep -rn "proposals/" docs README.md qa --include=*.md | grep -v "^docs/proposals/"
+```
 
 If the Final gate or any acceptance criterion fails, do not archive the plan. Classify the failure as in Phase 4.5. For an Implementation failure, append a remediation task to the Execution Tasks section and resume at Phase 3 for that task; the circuit breaker applies to remediation tasks the same as to any other task. For any other failure class, ask the user for the next action.
 

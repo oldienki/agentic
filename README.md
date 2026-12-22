@@ -84,6 +84,8 @@ All plans, reviews, and technical specifications produced under the agentic work
 
 Human-facing articles produced under [ARTICLE.md](ARTICLE.md) are exempt from these rigid sentence limits and optimize for natural readability instead.
 
+Documentation must not link to proposals, because a proposal is temporary and Git ignores `docs/proposals/done/`. A document states the facts it needs from a proposal itself and cites the implementing commits by hash. The rule applies to documents in `docs/` and to README files, including articles. It does not apply to proposals and plans. See the References in Documentation section of [STYLE.md](STYLE.md).
+
 ## How to Use
 
 ### Setup

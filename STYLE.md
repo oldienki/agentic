@@ -10,3 +10,15 @@ Technical nomenclature (crate names, type names, function names, tool names) is 
 - Prefer present tense.
 - Use one term per concept. Do not alternate between synonyms for the same thing (e.g., always "task," never "step" or "item" for the same concept).
 - Avoid vague qualifiers (e.g., "several," "some," "various"). State exact counts or conditions when known.
+- Do not use Mermaid `C4*` diagrams (`C4Context`, `C4Container`, etc.) because they render unreadably. Use `flowchart` or `graph` syntax instead.
+
+## References in Documentation
+
+These rules apply to documents in `docs/` and to README files.
+They do not apply to proposals and plans. A plan must reference its proposal (see [ARCHITECT.md](ARCHITECT.md)).
+
+- Do not link to a proposal from documentation. This covers `docs/proposals/` and `docs/proposals/done/`.
+- A proposal is temporary. Git ignores `docs/proposals/done/`, so a link to an implemented proposal breaks.
+- Write the information that the reader needs from a proposal in the document itself.
+- Do not write "see the proposal" in place of an explanation.
+- Refer to the commit that implemented the logic. Write the short hash in code format, for example `4603513`.

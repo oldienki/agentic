@@ -15,6 +15,8 @@ Before starting any new task, check `project/` for existing `PLAN_*.md` files th
 | Code Review / PR Audit / Diff Inspection | Read and execute the Multi-Pass Role-Based Review Workflow | `agentic/{{lang}}/REVIEW.md` |
 | Architecture Extraction / Reverse Engineering / System Map | Read and execute the Architecture Extraction Guide | `agentic/REVERSE.md` |
 | Closed-Source Binary / SDK Library Investigation (Ghidra MCP) | Read and execute the Ghidra Binary Investigation Guide | `agentic/GHIDRA.md` |
+| Technical Presentation Authoring / Building | Read and execute the Technical Presentation Authoring & Build Guide | `agentic/PRESENTATION.md` |
+| Technical Audio / Slide-Video Deep Dive (Local TTS) | Read and execute the Local Technical Audio & Slide-Video Deep Dive Workflow | `agentic/DEEPDIVE.md` |
 | Architecture Change Proposal | Read and execute the Architecture Change Proposal Workflow | `agentic/ARCHITECT.md` |
 | Proposal Validation / Verify Proposal Against Codebase | Read and execute the Proposal Validation Workflow | `agentic/VALIDATE.md` |
 | Documentation / Explanation / Questions about existing code | Answer directly using codebase exploration tools. Do NOT invoke a workflow. | N/A |

@@ -69,6 +69,22 @@ A 4-phase workflow for writing human-facing technical articles and topic pages i
 - **Phase 3 — Draft the Article:** Write a concise, human-readable explanation covering the problem, core mechanism, trade-offs, and links to technical docs and source files.
 - **Phase 4 — Readability and Accuracy Review:** Verify clarity, factual accuracy against the codebase, and working reference links.
 
+### 5. Technical Presentations (`PRESENTATION.md`)
+
+A 6-phase workflow (Phases 0–5) and Dockerized rendering toolchain (`presentation/`) for authoring modular technical presentations under `docs/presentations/src/<doc-name>/` (`Presentation.toml` + Markdown segments + Mermaid diagrams + local images) and compiling read-only artifacts (`pdf`, standalone single-file `html`, `pptx`) to `docs/presentations/<doc-name>.<ext>`:
+
+- **Pluggable rendering engines:** Each `Presentation.toml` selects its engine (`engine = "marp"` by default, with isolated Dockerfiles under `presentation/engines/<engine>/`).
+- **Automated + visual quality loop:** `presentation.py check` runs static density/asset lint plus headless Chromium overflow checks, and `presentation.py preview` renders per-slide PNGs for visual inspection before `build`.
+- **Thin agent skill:** `skills/presentation/SKILL.md` routes agents directly to `PRESENTATION.md`.
+
+### 6. Technical Audio & Slide-Video Deep Dives (`DEEPDIVE.md`)
+
+A 6-phase workflow (Phases 0–5) and 100% local Dockerized ONNX TTS + `ffmpeg` toolchain (`deepdive/`) for producing two-host spoken Deep Dive podcasts (`mp3`/`opus`/`wav`) and slide-synchronized videos (`mp4`) from project docs and presentations:
+
+- **Readable scripts & pronunciation glossary:** Dialogue segments (`**Speaker:** ...`), `<!-- slide: ... -->` cues, and `DeepDive.toml` live in Git under `docs/deepdives/src/<slug>/`; normalized media outputs compile into gitignored `output/deepdives/<slug>.<ext>`.
+- **Pluggable local TTS engines:** Ships `kokoro` (natural English on CPU) and `piper` (Russian + English on CPU) with per-line SHA256 audio caching, EBU R128 loudness normalization, smooth slide crossfades, clickable MP4 chapters, and embedded soft subtitles.
+- **Thin agent skill:** `skills/deepdive/SKILL.md` routes agents directly to `DEEPDIVE.md`.
+
 ### Review Roles
 
 Specialist roles are defined per language in `<lang>/review_roles/`. Each language ships a role set tailored to its idioms:
@@ -252,11 +268,32 @@ agentic/
 ├── WORKFLOW.md                   ← Feature implementation workflow (Phases 0–5)
 ├── ARCHITECT.md                  ← Architecture change proposal workflow (Phases 1–3)
 ├── ARTICLE.md                    ← Technical article writing workflow (human-facing docs)
+├── PRESENTATION.md               ← Technical presentation authoring & build guide
+├── DEEPDIVE.md                   ← Local technical audio Deep Dive workflow
+├── GHIDRA.md                     ← Headless Ghidra MCP binary investigation guide
 ├── REVERSE.md                    ← Architecture extraction / reverse engineering guide
 ├── STYLE.md                      ← Writing style standard (ASD-STE100-inspired)
 ├── README.md                     ← This file
 ├── AGENTS.md                     ← Language-agnostic template for project-root agent rules
+├── Justfile                      ← Image build, publish, test, and skill-linking recipes
 ├── LICENSE                       ← MIT license
+├── presentation/
+│   ├── presentation.py           ← Host CLI (init, list, check, preview, build, watch, build-image)
+│   ├── engines/
+│   │   └── marp/                 ← Marp + Mermaid Docker image, runner, overflow checker, themes
+│   └── tests/                    ← Unit tests for manifest parsing, stitching, and CLI
+├── deepdive/
+│   ├── deepdive.py               ← Host CLI (init, list, check, preview, build, build-image)
+│   ├── common.py                 ← Dialogue parser, TTS lint, SHA256 clip cache, ffmpeg assembler
+│   ├── engines/
+│   │   ├── kokoro/               ← Local CPU Kokoro-82M ONNX engine (natural English)
+│   │   └── piper/                ← Local CPU Piper ONNX engine (Russian + English)
+│   └── tests/                    ← Unit tests for script parsing, pronunciation, lint, and CLI
+├── ghidra/                       ← Headless Ghidra MCP Docker image and helper CLI
+├── skills/
+│   ├── ghidra/SKILL.md           ← Thin skill referencing GHIDRA.md
+│   ├── presentation/SKILL.md     ← Thin skill referencing PRESENTATION.md
+│   └── deepdive/SKILL.md         ← Thin skill referencing DEEPDIVE.md
 ├── rust/
 │   ├── RUST_WORKFLOW.md          ← Rust-specific Phase 4 commands
 │   ├── RUST_ARCHITECT.md         ← Rust-specific architecture extraction heuristics

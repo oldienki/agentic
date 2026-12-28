@@ -1,0 +1,561 @@
+#!/usr/bin/env python3
+"""Host CLI for authoring, checking, previewing, and building local TTS Deep Dive episodes."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+AGENTIC_ROOT = SCRIPT_DIR.parent
+ENGINES_DIR = SCRIPT_DIR / "engines"
+DEFAULT_SRC_REL = Path("docs/deepdives/src")
+DEFAULT_OUTPUT_REL = Path("output/deepdives")
+DEFAULT_CACHE_REL = Path(".cache/deepdive")
+SUPPORTED_FORMATS = {"mp3", "opus", "wav", "mp4"}
+
+SLUG_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]*$")
+
+
+@dataclass(frozen=True)
+class EngineSpec:
+    name: str
+    dockerfile_dir: Path
+    default_image: str
+
+
+def discover_engines() -> dict[str, EngineSpec]:
+    engines: dict[str, EngineSpec] = {}
+    if not ENGINES_DIR.is_dir():
+        return engines
+    for entry in sorted(ENGINES_DIR.iterdir()):
+        if not entry.is_dir() or not (entry / "Dockerfile").is_file():
+            continue
+        name = entry.name.lower()
+        env_key = f"DEEPDIVE_{name.upper()}_IMAGE"
+        default_img = os.environ.get(env_key, f"ghcr.io/oldienki/deepdive-{name}:latest")
+        engines[name] = EngineSpec(
+            name=name,
+            dockerfile_dir=entry,
+            default_image=default_img,
+        )
+    return engines
+
+
+def cli_invocation(project_root: Path) -> str:
+    script = Path(__file__).resolve()
+    try:
+        return f"python3 {script.relative_to(project_root.resolve()).as_posix()}"
+    except ValueError:
+        return f"python3 {script.as_posix()}"
+
+
+def ensure_docker() -> None:
+    if shutil.which("docker") is None:
+        sys.exit("[error] 'docker' binary not found in PATH.")
+
+
+def image_exists(image: str) -> bool:
+    res = subprocess.run(
+        ["docker", "image", "inspect", image],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return res.returncode == 0
+
+
+def resolve_project_root(arg: str | None) -> Path:
+    return Path(arg or ".").expanduser().resolve()
+
+
+def resolve_manifest(project_root: Path, slug_ref: str) -> Path:
+    direct = Path(slug_ref).expanduser()
+    if direct.is_file() and direct.name == "DeepDive.toml":
+        return direct.resolve()
+    if direct.is_dir() and (direct / "DeepDive.toml").is_file():
+        return (direct / "DeepDive.toml").resolve()
+
+    by_rel = project_root / slug_ref
+    if by_rel.is_file() and by_rel.name == "DeepDive.toml":
+        return by_rel.resolve()
+    if by_rel.is_dir() and (by_rel / "DeepDive.toml").is_file():
+        return (by_rel / "DeepDive.toml").resolve()
+
+    canonical = project_root / DEFAULT_SRC_REL / slug_ref / "DeepDive.toml"
+    if canonical.is_file():
+        return canonical.resolve()
+
+    sys.exit(f"[error] DeepDive manifest not found for '{slug_ref}'. Expected: {canonical}")
+
+
+def read_manifest_raw(manifest_path: Path) -> dict[str, Any]:
+    try:
+        data = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        sys.exit(f"[error] Failed to parse {manifest_path}: {exc}")
+    if not isinstance(data.get("deepdive"), dict):
+        sys.exit(f"[error] Missing [deepdive] table in {manifest_path}")
+    return data
+
+
+def read_manifest_engine(manifest_path: Path) -> str:
+    data = read_manifest_raw(manifest_path)
+    return str(data["deepdive"].get("engine") or "kokoro").lower()
+
+
+def read_manifest_output_dir(project_root: Path, manifest_path: Path) -> Path:
+    data = read_manifest_raw(manifest_path)
+    rel = str(data["deepdive"].get("output_dir") or DEFAULT_OUTPUT_REL.as_posix())
+    out = (project_root / rel).resolve()
+    try:
+        out.relative_to(project_root.resolve())
+    except ValueError:
+        sys.exit(f"[error] output_dir '{rel}' escapes project root {project_root}")
+    return out
+
+
+def read_manifest_presentation(manifest_path: Path) -> str:
+    data = read_manifest_raw(manifest_path)
+    return str(data["deepdive"].get("presentation") or "").strip()
+
+
+def read_manifest_formats(manifest_path: Path) -> list[str]:
+    data = read_manifest_raw(manifest_path)
+    dd = data["deepdive"]
+    raw_formats = dd.get("formats")
+    if isinstance(raw_formats, list) and raw_formats:
+        return [str(f).lower() for f in raw_formats]
+    return [str(dd.get("format", "mp3")).lower()]
+
+
+def ensure_presentation_slides(project_root: Path, presentation_name: str) -> None:
+    """Ensure slide PNGs + manifest.json are rendered and fresh for a linked presentation."""
+    pres_src = project_root / "docs" / "presentations" / "src" / presentation_name
+    if not (pres_src / "Presentation.toml").is_file():
+        sys.exit(
+            f"[error] Linked presentation '{presentation_name}' not found at {pres_src}"
+        )
+
+    manifest_json = (
+        project_root / ".cache" / "presentation" / presentation_name / "slides" / "manifest.json"
+    )
+    needs_render = not manifest_json.is_file()
+    if not needs_render:
+        manifest_mtime = manifest_json.stat().st_mtime
+        for p in pres_src.rglob("*"):
+            if p.is_file() and p.stat().st_mtime > manifest_mtime:
+                needs_render = True
+                break
+
+    if not needs_render:
+        return
+
+    pres_cli = AGENTIC_ROOT / "presentation" / "presentation.py"
+    if not pres_cli.is_file():
+        sys.exit(f"[error] Presentation CLI not found: {pres_cli}")
+    print(f"[slides] Rendering slide previews for presentation '{presentation_name}'...")
+    res = subprocess.run(
+        [
+            sys.executable,
+            str(pres_cli),
+            "preview",
+            presentation_name,
+            "--project-root",
+            str(project_root),
+        ]
+    )
+    if res.returncode != 0:
+        sys.exit(f"[error] Failed to render presentation slides for '{presentation_name}'")
+
+
+def require_engine(engine_name: str, engines: dict[str, EngineSpec]) -> EngineSpec:
+    if engine_name not in engines:
+        avail = ", ".join(sorted(engines)) or "(none)"
+        sys.exit(f"[error] Unknown deepdive engine '{engine_name}'. Available: {avail}")
+    return engines[engine_name]
+
+
+def container_rel_path(path: Path, project_root: Path) -> str:
+    try:
+        rel = path.resolve().relative_to(project_root.resolve())
+    except ValueError:
+        sys.exit(
+            f"[error] Path {path} is outside project root {project_root}; "
+            "pass --project-root pointing to an ancestor directory."
+        )
+    return f"/workspace/repo/{rel.as_posix()}"
+
+
+def run_engine_container(
+    engine: EngineSpec,
+    project_root: Path,
+    manifest_path: Path,
+    runner_args: list[str],
+    *,
+    image_override: str | None = None,
+) -> int:
+    ensure_docker()
+    image = image_override or engine.default_image
+    if not image_exists(image):
+        sys.exit(
+            f"[error] Docker image '{image}' is not available locally.\n"
+            f"Build it first with:\n"
+            f"  {cli_invocation(project_root)} build-image --engine {engine.name}\n"
+            f"or pull it with:\n"
+            f"  docker pull {image}"
+        )
+
+    cache_dir = project_root / DEFAULT_CACHE_REL
+    output_dir = read_manifest_output_dir(project_root, manifest_path)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    cmd = ["docker", "run", "--rm", "--init"]
+    if hasattr(os, "getuid") and hasattr(os, "getgid"):
+        cmd.extend(["--user", f"{os.getuid()}:{os.getgid()}"])
+
+    cmd.extend(
+        [
+            "-v",
+            f"{project_root}:/workspace/repo",
+            "-e",
+            "HOME=/tmp",
+            image,
+            "--manifest",
+            container_rel_path(manifest_path, project_root),
+            "--repo-root",
+            "/workspace/repo",
+            "--cache-dir",
+            container_rel_path(cache_dir, project_root),
+            "--output-dir",
+            container_rel_path(output_dir, project_root),
+        ]
+    )
+    cmd.extend(runner_args)
+
+    res = subprocess.run(cmd)
+    return res.returncode
+
+
+def default_voices_toml(engine_name: str, lang: str) -> str:
+    if engine_name == "piper":
+        if lang == "ru":
+            return (
+                'Alex = { voice = "ru_RU-dmitri-medium", speed = 1.0 }\n'
+                'Maya = { voice = "ru_RU-irina-medium", speed = 1.0 }\n'
+            )
+        return (
+            'Alex = { voice = "en_US-ryan-medium", speed = 1.0 }\n'
+            'Maya = { voice = "en_US-lessac-medium", speed = 1.0 }\n'
+        )
+    # Default: kokoro (natural English multi-speaker)
+    return (
+        'Alex = { voice = "am_michael", speed = 1.24 }\n'
+        'Maya = { voice = "af_heart", speed = 1.14 }\n'
+    )
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    project_root = resolve_project_root(args.project_root)
+    slug = args.slug.strip()
+    if not SLUG_RE.match(slug):
+        sys.exit(
+            f"[error] Invalid slug '{slug}'. "
+            "Use letters, digits, '.', '_' or '-' starting with an alphanumeric character."
+        )
+
+    engines = discover_engines()
+    lang = args.lang.lower()
+    engine_name = (args.engine or ("piper" if lang == "ru" else "kokoro")).lower()
+    require_engine(engine_name, engines)
+
+    formats = [f.strip().lower() for f in args.formats.split(",") if f.strip()]
+    if not formats:
+        sys.exit("[error] --formats must specify at least one format (e.g. mp3)")
+    invalid_fmts = [f for f in formats if f not in SUPPORTED_FORMATS]
+    if invalid_fmts:
+        sys.exit(
+            f"[error] Unsupported format(s): {', '.join(invalid_fmts)} "
+            f"(supported: {', '.join(sorted(SUPPORTED_FORMATS))})"
+        )
+
+    src_dir = project_root / DEFAULT_SRC_REL / slug
+    if src_dir.exists() and not args.force:
+        sys.exit(f"[error] DeepDive directory already exists: {src_dir} (use --force to overwrite)")
+    src_dir.mkdir(parents=True, exist_ok=True)
+
+    title = args.title or slug.replace("-", " ").replace("_", " ").title()
+    subtitle = args.subtitle or ""
+    author = args.author or ""
+    formats_toml = ", ".join(json.dumps(f) for f in formats)
+    voices_block = default_voices_toml(engine_name, lang)
+
+    manifest_text = (
+        "[deepdive]\n"
+        f"title = {json.dumps(title, ensure_ascii=False)}\n"
+        f"subtitle = {json.dumps(subtitle, ensure_ascii=False)}\n"
+        f"author = {json.dumps(author, ensure_ascii=False)}\n"
+        f"lang = {json.dumps(lang)}\n"
+        f"engine = {json.dumps(engine_name)}\n"
+        f"formats = [{formats_toml}]\n"
+        f'output_dir = "{DEFAULT_OUTPUT_REL.as_posix()}"\n'
+        "turn_pause_ms = 150\n"
+        "same_speaker_pause_ms = 80\n"
+        "segment_pause_ms = 550\n"
+        "normalize_loudness = true\n"
+        "\n"
+        "[voices]\n"
+        f"{voices_block}"
+        "\n"
+        "[pronunciation]\n"
+        '"CLI" = "C-L-I"\n'
+        "\n"
+        "[[segments]]\n"
+        'file = "intro.md"\n'
+        'title = "Opening"\n'
+    )
+    (src_dir / "DeepDive.toml").write_text(manifest_text, encoding="utf-8")
+
+    intro_md = (
+        "# Opening\n\n"
+        "**Alex:** Welcome to this technical deep dive. Today we are unpacking the core design and what trips people up in practice.\n\n"
+        "**Maya:** Right, and instead of reading documentation bullet by bullet, let's walk through a real failure scenario step by step.\n"
+    )
+    (src_dir / "intro.md").write_text(intro_md, encoding="utf-8")
+
+    rel_src = src_dir.relative_to(project_root)
+    print(f"[ok] Initialized deep dive: {rel_src}")
+    print(f"  Manifest: {rel_src / 'DeepDive.toml'}")
+    print(f"  Next:     {cli_invocation(project_root)} check {slug}")
+    return 0
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    project_root = resolve_project_root(args.project_root)
+    src_root = project_root / DEFAULT_SRC_REL
+    if not src_root.is_dir():
+        print(f"[info] No deep dives directory found at {src_root}")
+        return 0
+    manifests = sorted(src_root.glob("*/DeepDive.toml"))
+    if not manifests:
+        print(f"[info] No deep dives found in {src_root}")
+        return 0
+
+    for mf in manifests:
+        slug = mf.parent.name
+        data = read_manifest_raw(mf)
+        dd = data["deepdive"]
+        engine = str(dd.get("engine") or "kokoro")
+        lang = str(dd.get("lang") or "en")
+        fmts = dd.get("formats") or [dd.get("format", "mp3")]
+        segs = data.get("segments") or []
+        enabled = sum(1 for s in segs if (isinstance(s, str) or bool(s.get("enabled", True))))
+        out_dir = read_manifest_output_dir(project_root, mf)
+        built = [f for f in fmts if (out_dir / f"{slug}.{f}").is_file()]
+        built_str = ", ".join(built) if built else "not built"
+        print(
+            f"- {slug}: lang={lang}, engine={engine}, formats={','.join(fmts)}, "
+            f"segments={enabled}/{len(segs)}, built=[{built_str}]"
+        )
+    return 0
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    project_root = resolve_project_root(args.project_root)
+    manifest_path = resolve_manifest(project_root, args.slug)
+    # Static check runs directly on host (zero Docker overhead, stdlib only)
+    sys.path.insert(0, str(SCRIPT_DIR))
+    import common  # pylint: disable=import-outside-toplevel
+
+    try:
+        return common.run_engine_pipeline(
+            engine_name=read_manifest_engine(manifest_path),
+            engine_version="static",
+            synthesize_fn=lambda _t, _v, _p: None,
+            manifest_path=manifest_path,
+            repo_root=project_root,
+            cache_dir=project_root / DEFAULT_CACHE_REL,
+            output_dir=read_manifest_output_dir(project_root, manifest_path),
+            action="check",
+            only_segment=args.segment,
+            strict=args.strict,
+        )
+    except (OSError, ValueError, RuntimeError, tomllib.TOMLDecodeError) as exc:
+        print(f"[error] {exc}", file=sys.stderr)
+        return 1
+
+
+def cmd_preview(args: argparse.Namespace) -> int:
+    project_root = resolve_project_root(args.project_root)
+    manifest_path = resolve_manifest(project_root, args.slug)
+    engines = discover_engines()
+    engine = require_engine(read_manifest_engine(manifest_path), engines)
+
+    runner_args = ["--action", "preview"]
+    if args.segment:
+        runner_args.extend(["--segment", args.segment])
+    if args.formats:
+        runner_args.extend(["--formats", args.formats])
+        req_fmts = [f.strip().lower() for f in args.formats.split(",") if f.strip()]
+        if "mp4" in req_fmts:
+            pres = read_manifest_presentation(manifest_path)
+            if pres:
+                ensure_presentation_slides(project_root, pres)
+    return run_engine_container(
+        engine,
+        project_root,
+        manifest_path,
+        runner_args,
+        image_override=args.image,
+    )
+
+
+def cmd_build(args: argparse.Namespace) -> int:
+    project_root = resolve_project_root(args.project_root)
+    engines = discover_engines()
+
+    if args.all:
+        src_root = project_root / DEFAULT_SRC_REL
+        manifests = sorted(src_root.glob("*/DeepDive.toml")) if src_root.is_dir() else []
+        if not manifests:
+            print(f"[info] No deep dives found in {src_root}")
+            return 0
+    else:
+        if not args.slug:
+            sys.exit("[error] Provide <slug> or pass --all")
+        manifests = [resolve_manifest(project_root, args.slug)]
+
+    rc = 0
+    for mf in manifests:
+        engine = require_engine(read_manifest_engine(mf), engines)
+        req_fmts = (
+            [f.strip().lower() for f in args.formats.split(",") if f.strip()]
+            if args.formats
+            else read_manifest_formats(mf)
+        )
+        if "mp4" in req_fmts:
+            pres = read_manifest_presentation(mf)
+            if pres:
+                ensure_presentation_slides(project_root, pres)
+
+        runner_args = ["--action", "build"]
+        if args.formats:
+            runner_args.extend(["--formats", args.formats])
+        if args.force:
+            runner_args.append("--force")
+        res = run_engine_container(
+            engine,
+            project_root,
+            mf,
+            runner_args,
+            image_override=args.image,
+        )
+        if res != 0:
+            rc = res
+    return rc
+
+
+def cmd_build_image(args: argparse.Namespace) -> int:
+    ensure_docker()
+    engines = discover_engines()
+    if args.engine == "all":
+        if args.image:
+            sys.exit("[error] --image cannot be combined with --engine all")
+        targets = list(engines.values())
+    else:
+        targets = [require_engine(args.engine.lower(), engines)]
+
+    for eng in targets:
+        image = args.image or eng.default_image
+        # Build context is agentic/deepdive/ so each Dockerfile can COPY common.py cleanly
+        cmd = [
+            "docker",
+            "build",
+            "-t",
+            image,
+            "-f",
+            str(eng.dockerfile_dir / "Dockerfile"),
+            str(SCRIPT_DIR),
+        ]
+        if args.no_cache:
+            cmd.insert(2, "--no-cache")
+        print(f"[build-image] Building deepdive engine '{eng.name}' -> {image}")
+        res = subprocess.run(cmd)
+        if res.returncode != 0:
+            return res.returncode
+        print(f"[ok] Built Docker image: {image}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Author, lint, preview, and synthesize local TTS Deep Dive audio episodes."
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_init = sub.add_parser("init", help="Scaffold a new Deep Dive under docs/deepdives/src/<slug>/")
+    p_init.add_argument("slug", help="Deep dive folder / output stem (e.g. system-architecture)")
+    p_init.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
+    p_init.add_argument("--title", default=None, help="Episode title")
+    p_init.add_argument("--subtitle", default="", help="Episode subtitle")
+    p_init.add_argument("--author", default="", help="Author / show name")
+    p_init.add_argument("--lang", default="en", help="Language code (default: en)")
+    p_init.add_argument("--engine", default=None, help="TTS engine (default: kokoro for en, piper for ru)")
+    p_init.add_argument("--formats", default="mp3", help="Comma-separated formats: mp3,opus,wav,mp4 (default: mp3)")
+    p_init.add_argument("--force", action="store_true", help="Overwrite existing directory")
+    p_init.set_defaults(func=cmd_init)
+
+    p_list = sub.add_parser("list", help="List Deep Dives in docs/deepdives/src/")
+    p_list.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
+    p_list.set_defaults(func=cmd_list)
+
+    p_check = sub.add_parser("check", help="Validate DeepDive.toml, speakers, pronunciation, and TTS hygiene")
+    p_check.add_argument("slug", help="Deep dive slug or path")
+    p_check.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
+    p_check.add_argument("--segment", default=None, help="Check only a single segment")
+    p_check.add_argument("--strict", action="store_true", help="Treat warnings as errors")
+    p_check.set_defaults(func=cmd_check)
+
+    p_prev = sub.add_parser("preview", help="Synthesize a preview MP3 (or MP4) into .cache/deepdive/<slug>/")
+    p_prev.add_argument("slug", help="Deep dive slug or path")
+    p_prev.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
+    p_prev.add_argument("--segment", default=None, help="Synthesize only a single segment")
+    p_prev.add_argument("--formats", default=None, help="Override preview format (e.g. mp3,mp4)")
+    p_prev.add_argument("--image", default=None, help="Override engine Docker image")
+    p_prev.set_defaults(func=cmd_preview)
+
+    p_build = sub.add_parser("build", help="Synthesize final audio/video into output/deepdives/<slug>.<ext>")
+    p_build.add_argument("slug", nargs="?", default=None, help="Deep dive slug or path")
+    p_build.add_argument("--all", action="store_true", help="Build all deep dives")
+    p_build.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
+    p_build.add_argument("--formats", default=None, help="Override comma-separated formats (mp3,opus,wav,mp4)")
+    p_build.add_argument("--force", action="store_true", help="Rebuild even if inputs hash matches")
+    p_build.add_argument("--image", default=None, help="Override engine Docker image")
+    p_build.set_defaults(func=cmd_build)
+
+    p_img = sub.add_parser("build-image", help="Build the Docker image for a local TTS engine")
+    p_img.add_argument("--engine", default="kokoro", help="Engine name (kokoro, piper) or 'all'")
+    p_img.add_argument("--image", default=None, help="Custom Docker image tag")
+    p_img.add_argument("--no-cache", action="store_true", help="Pass --no-cache to docker build")
+    p_img.set_defaults(func=cmd_build_image)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

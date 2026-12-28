@@ -1,0 +1,240 @@
+# DEEPDIVE.md — Local Technical Audio & Slide-Video Deep Dive Workflow
+
+This document defines the workflow, script format, pronunciation rules, slide synchronization, and local Dockerized TTS/video tooling for producing two-host technical "Deep Dive" episodes (`mp3` audio and slide-synchronized `mp4` video) from project documentation, codebase facts, and presentations.
+
+## Operating Model
+
+* **Source of truth:** Every episode lives as plain-text Markdown dialogue segments and a `DeepDive.toml` manifest under `docs/deepdives/src/<slug>/` (tracked in Git).
+* **Generated media stays out of Git:** Compiled audio and video (`mp3`, `opus`, `wav`, `mp4`) are written to `output/deepdives/<slug>.<ext>` (gitignored). Per-line TTS caches and preview clips live in `.cache/deepdive/` (gitignored).
+* **100% local synthesis:** All built-in engines run completely offline inside Docker containers on CPU (`kokoro` for natural English, `piper` for fast Russian and English). No source documents or scripts leave the machine.
+* **Pluggable TTS engines:** Each episode declares `engine = "kokoro"` or `engine = "piper"` in `DeepDive.toml`. Adding another engine only requires creating `agentic/deepdive/engines/<engine>/Dockerfile` and `runner.py`.
+* **Per-line SHA256 cache:** Every spoken turn is cached individually by `(engine, voice, speed, lang, speech_text)`. Editing one line re-synthesizes only that line and re-stitches audio/video in seconds via `ffmpeg` with EBU R128 loudness normalization.
+* **Declarative slide sync (zero manual timestamps):** For `mp4` video, dialogue segments declare `<!-- slide: ... -->` cues referencing slides from a linked presentation under `docs/presentations/src/<doc-name>/`. Exact per-slide durations, smooth crossfades, MP4 chapters, and toggleable soft subtitles are computed automatically from synthesized clip lengths.
+
+---
+
+## Directory Layout & Naming Rules
+
+```text
+docs/deepdives/
+└── src/
+    └── <slug>/                    # English by default; localized episodes use `<slug>-<lang>`
+        ├── DeepDive.toml          # Metadata, engine, voices, pronunciation glossary, segment order
+        ├── intro.md               # Dialogue segment 1
+        ├── walkthrough.md         # Dialogue segment 2
+        └── takeaways.md           # Dialogue segment 3
+
+output/deepdives/                  # Gitignored compiled audio/video outputs
+├── <slug>.mp3
+└── <slug>.mp4                     # Slide-synced H.264 video with chapters + soft subtitles
+
+.cache/deepdive/                   # Gitignored per-line WAV cache, silence clips, previews
+├── tts/<engine>/<hash>.wav
+└── <slug>/preview-<segment>.mp3
+```
+
+### Naming & Language Rules
+
+* **Default language:** Write episodes in **English** (`lang = "en"`, default engine `kokoro`) unless the user explicitly requests another language.
+* **Localized episodes:** Append `-<lang>` (ISO 639-1 code, for example `-ru`) to `<slug>` for non-English episodes — `system-architecture` (English, `kokoro`) and `system-architecture-ru` (Russian, `piper`).
+* Name segment files by narrative beat (`intro.md`, `internals.md`, `scenario-one.md`) rather than numeric prefixes — `DeepDive.toml` controls playback order.
+
+---
+
+## `DeepDive.toml` Reference
+
+```toml
+[deepdive]
+title = "Service Architecture Deep Dive"
+subtitle = "Walkthrough of core subsystems and failure modes"
+author = "Engineering Team"
+date = "2026-12"
+lang = "en"                        # Default "en"; non-English uses `<slug>-<lang>`
+engine = "kokoro"                  # "kokoro" (natural EN) | "piper" (RU + EN)
+formats = ["mp3", "mp4"]           # "mp3", "opus", "wav", "mp4" (slide-synced video)
+output_dir = "output/deepdives"    # Gitignored output directory
+presentation = "system-architecture"  # Optional: link presentation in docs/presentations/src/<doc>/ for MP4
+slide_transition_ms = 300          # Crossfade duration between slides in MP4 (0 = hard cut)
+subtitles = true                   # Embed soft toggleable subtitle track in MP4
+turn_pause_ms = 150                # Natural snappy pause when switching speakers
+same_speaker_pause_ms = 80         # Short pause on consecutive turns by one speaker
+segment_pause_ms = 550             # Breath pause between segments
+normalize_loudness = true          # EBU R128 loudness normalization (-16 LUFS)
+
+[voices]
+Alex = { voice = "am_michael", speed = 1.24 }
+Maya = { voice = "af_heart", speed = 1.14 }
+
+[pronunciation]                    # Expanded only for TTS; scripts & subtitles stay clean
+"gRPC" = "G-R-P-C"
+"SQLite" = "sequel-light"
+"JSONL" = "J-son-L"
+
+[lint]
+max_turn_words = 85                # Keep dialogue punchy, avoid monologues
+min_words = 120
+max_words = 3000
+max_slide_secs = 90                # Warn if one slide stays up too long without switching
+
+[[segments]]
+file = "intro.md"
+title = "Opening & Mental Model"
+
+[[segments]]
+file = "walkthrough.md"
+title = "Real Failure Walkthrough"
+```
+
+### Built-in Local Engines & Voices
+
+| Engine | Languages | Recommended Voices | Notes |
+| :--- | :--- | :--- | :--- |
+| `kokoro` | English (US/UK), ES, FR, IT, PT, JA, ZH | US: `am_michael`, `af_heart`, `af_bella`, `am_adam`, `am_puck`, `af_sarah`; UK: `bm_george`, `bf_emma` | Natural conversational prosody on CPU (82M ONNX). Tune `speed` per voice (`am_michael` sounds snappiest at `1.20–1.28`, `af_heart` at `1.10–1.18`). |
+| `piper` | Russian, English | RU: `ru_RU-dmitri-medium`, `ru_RU-irina-medium`; EN: `en_US-ryan-medium`, `en_US-lessac-medium` | Very fast ONNX CPU synthesis; clean narrator tone. |
+
+---
+
+## Dialogue Segment Syntax
+
+Segments are plain Markdown files designed to read cleanly in Git diffs and editors:
+
+```markdown
+# Opening & Mental Model
+
+<!-- slide: title -->
+
+**Alex:** Welcome back! Today we're unpacking why grepping one log file fails on a multi-plane router.
+
+<!-- slide: overview.md#1 -->
+
+**Maya:** Because three different subsystems handle the packet, and each one fails in a completely different way.
+
+<!-- pause: 400ms -->
+
+**Alex:** Walk me through those three planes first.
+```
+
+Rules enforced by `deepdive.py check`:
+* Every spoken turn starts with `**Speaker:** <text>` where `Speaker` is declared in `[voices]`.
+* Headings (`# ...`) and ordinary HTML comments (`<!-- ... -->`) are ignored by TTS.
+* Use `<!-- pause: 400ms -->` (or `<!-- pause: 1.2s -->`) for dramatic beats or topic shifts.
+* Do **not** include fenced code blocks, raw URLs, raw filesystem paths (`/etc/app/foo.conf`), or long hex hashes in spoken turns — paraphrase them into natural spoken language and map technical acronyms in `[pronunciation]`.
+
+---
+
+## Synchronized Slide Video (`mp4`)
+
+When `presentation = "<doc-name>"` is set in `DeepDive.toml` and `mp4` is included in `formats` (or passed via `--formats mp4`):
+
+1. **Automatic slide rendering:** `deepdive.py` checks `.cache/presentation/<doc-name>/slides/manifest.json` against source modification times in `docs/presentations/src/<doc-name>/` and runs `presentation.py preview <doc-name>` automatically whenever slides are missing or stale.
+2. **Slide addressing via `<!-- slide: ... -->`:**
+   * `<!-- slide: title -->` (or `cover` / `Presentation.toml`) — auto-generated cover slide.
+   * `<!-- slide: overview.md#1 -->` — preferred stable reference (`<segment-file>#<1-based-local-slide>`), resilient when slides are added or reordered in other segments.
+   * `<!-- slide: section:tools.md -->` — auto-generated section divider slide.
+   * `<!-- slide: 5 -->` — 1-based global slide number.
+3. **Automatic timing, transitions, chapters & subtitles:**
+   * Each slide remains visible for the exact combined duration of every turn and pause until the next `<!-- slide: ... -->` marker. Changing speaker `speed` or editing phrasing automatically re-syncs the entire video.
+   * `slide_transition_ms` controls smooth `xfade` transitions (`300` ms default; `0` for instant hard cuts).
+   * Encodes compact `1600×900` H.264 (`-tune stillimage -g 240 -pix_fmt yuv420p`) + `AAC 48 kHz 128k` (EBU R128 `loudnorm`) + `-movflags +faststart`.
+   * Embeds clickable **MP4 chapters** from `[[segments]]` titles and a toggleable **soft subtitle track** (`mov_text`) built from clean `raw_text` (preserving real technical spelling rather than phonetic TTS expansions).
+4. **Slide pacing rule:** Aim to switch slides every **15–60 seconds** at natural topic shifts (`check` warns if a single slide stays up longer than `max_slide_secs`, default `90`s).
+
+---
+
+## Authoring Workflow (Phases 0–5)
+
+### Phase 0: Environment Readiness
+
+Ensure the required local TTS Docker image (and `presentation-marp` when building `mp4`) is available:
+
+```bash
+python3 agentic/deepdive/deepdive.py list
+docker image inspect ghcr.io/oldienki/deepdive-kokoro:latest >/dev/null 2>&1 \
+  || python3 agentic/deepdive/deepdive.py build-image --engine kokoro
+```
+
+### Phase 1: Scope, Audience & Episode Outline
+
+Align with the user before writing the full script:
+1. **Source material:** Identify which presentations (`docs/presentations/src/<doc>/`, including speaker notes!), technical docs (`docs/*.md`), and QA/case studies feed the episode.
+2. **Language, formats & duration:** Default English (`kokoro`), `mp3` audio or `["mp3", "mp4"]` synced to a presentation, typically 5–10 minutes (~750–1,500 words).
+3. **Host roles & outline:** Assign complementary personas (for example, Alex = curious practitioner asking sharp "why" questions; Maya = systems engineer explaining mechanisms and gotchas) and propose the ordered segment list.
+
+### Phase 2: Codebase & Documentation Grounding
+
+* Verify every claim, command name, flag, metric, and failure scenario against the actual source code, technical docs, and presentation speaker notes.
+* Follow [STYLE.md](STYLE.md) reference rules: never cite temporary proposals (`docs/proposals/`).
+
+### Phase 3: Conversational Scripting, Pronunciation & Slide Cues
+
+Initialize the scaffold if starting a new episode:
+
+```bash
+python3 agentic/deepdive/deepdive.py init <slug> \
+  --title "<Title>" \
+  --lang en \
+  --engine kokoro
+```
+
+Write each segment for **the ear, not the eye**:
+* **Conversational turns:** Aim for 15–55 words per turn (1–3 sentences). Break complex explanations into back-and-forth exchanges rather than long monologues.
+* **Spoken signposting:** Translate tables, diagrams, and CLI outputs into clear mental pictures ("Imagine three lanes...", "The first column shows why rule ten was rejected...").
+* **Pronunciation hygiene:** Add every acronym, product name, CLI flag (`--sni`, `--reset-source`), underscored identifier (`policy_sha256`, `reload_source`), and large number to `[pronunciation]` in `DeepDive.toml` so TTS pronounces them cleanly while scripts and subtitles stay readable.
+* **Speaker speed & rhythm:** Tune per-voice `speed` in `[voices]` and turn pauses in `[deepdive]` so the dialogue feels brisk and engaging rather than sluggish.
+* **Slide cues (`mp4`):** Place `<!-- slide: ... -->` right before the turn that introduces each visual, matching the slide's topic directly.
+
+### Phase 4: Lint & Audio/Video Preview Verification
+
+Run the host static check (validates TOML, speakers, turn balance, slide references, slide pacing, estimated runtime, and unpronounceable paths/URLs/hex):
+
+```bash
+python3 agentic/deepdive/deepdive.py check <slug> --strict
+```
+
+Synthesize a single segment preview and **listen to the audio** (and inspect video frames if targeting `mp4`) to verify pronunciation, speaker speed/contrast, and slide transitions:
+
+```bash
+python3 agentic/deepdive/deepdive.py preview <slug> --segment intro.md
+# Or preview with synchronized slides:
+python3 agentic/deepdive/deepdive.py preview <slug> --segment intro.md --formats mp4
+```
+
+Fix any mispronounced identifiers in `[pronunciation]`, adjust voice `speed`, or tighten phrasing — the per-line SHA256 cache re-synthesizes only modified turns.
+
+### Phase 5: Final Build & Verification
+
+Build the final normalized outputs into `output/deepdives/<slug>.<ext>`:
+
+```bash
+python3 agentic/deepdive/deepdive.py build <slug>
+```
+
+Verify:
+1. `check <slug> --strict` exits with `0` errors and `0` warnings.
+2. Every requested format (`output/deepdives/<slug>.mp3` / `.mp4`) exists and plays cleanly; for `mp4`, confirm streams (`h264`, `aac` 48 kHz, `mov_text` subtitles), chapters, and sampled slide transitions match the narration.
+3. Re-running `build <slug>` without edits reports `[up-to-date]`.
+
+---
+
+## CLI Quick Reference
+
+All commands run from the host project root using `python3 agentic/deepdive/deepdive.py`:
+
+| Command | Description |
+| :--- | :--- |
+| `build-image [--engine kokoro\|piper\|all]` | Build local TTS engine Docker image(s) |
+| `init <slug> [options]` | Scaffold `docs/deepdives/src/<slug>/` with `DeepDive.toml` and starter segment |
+| `list` | List all Deep Dives, languages, engines, and built artifact status |
+| `check <slug> [--segment f] [--strict]` | Host-only static lint (speakers, duration, slide refs, slide pacing, unpronounceable tokens) |
+| `preview <slug> [--segment f] [--formats mp3,mp4]` | Synthesize preview MP3 or MP4 into `.cache/deepdive/<slug>/` |
+| `build <slug> [--formats mp3,opus,wav,mp4] [--force]` | Synthesize final normalized audio/video into `output/deepdives/<slug>.<ext>` (`--all` builds all) |
+
+---
+
+## Completion Checklist
+
+- [ ] `DeepDive.toml` declares metadata, local `engine`, `[voices]` (with tuned `speed`), `[pronunciation]`, and ordered `[[segments]]` (plus `presentation` when building `mp4`).
+- [ ] Technical facts and scenarios match the real codebase, docs, and presentation speaker notes.
+- [ ] `deepdive.py check <slug> --strict` passes with zero errors and zero warnings.
+- [ ] Preview audio was listened to for pronunciation, pacing, and voice speed; for `mp4`, slide sync, transitions, chapters, and subtitles were verified.
+- [ ] Final artifacts built into `output/deepdives/<slug>.<ext>` (gitignored) and repeat `build` reports `[up-to-date]`.

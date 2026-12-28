@@ -1,0 +1,647 @@
+#!/usr/bin/env python3
+"""Host CLI for building, checking, and previewing Markdown presentations via Dockerized engines."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+AGENTIC_ROOT = SCRIPT_DIR.parent
+ENGINES_DIR = SCRIPT_DIR / "engines"
+DEFAULT_PRESENTATIONS_REL = Path("docs/presentations")
+DEFAULT_CACHE_REL = Path(".cache/presentation")
+SUPPORTED_FORMATS = {"pdf", "html", "pptx"}
+
+DOC_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]*$")
+
+
+def cli_invocation(project_root: Path) -> str:
+    script = Path(__file__).resolve()
+    try:
+        return f"python3 {script.relative_to(project_root.resolve()).as_posix()}"
+    except ValueError:
+        return f"python3 {script.as_posix()}"
+
+
+@dataclass(frozen=True)
+class EngineSpec:
+    name: str
+    dockerfile_dir: Path
+    default_image: str
+
+
+def discover_engines() -> dict[str, EngineSpec]:
+    engines: dict[str, EngineSpec] = {}
+    if not ENGINES_DIR.is_dir():
+        return engines
+    for entry in sorted(ENGINES_DIR.iterdir()):
+        if not entry.is_dir() or not (entry / "Dockerfile").is_file():
+            continue
+        name = entry.name.lower()
+        env_key = f"PRESENTATION_{name.upper()}_IMAGE"
+        default_img = os.environ.get(env_key, f"ghcr.io/oldienki/presentation-{name}:latest")
+        engines[name] = EngineSpec(
+            name=name,
+            dockerfile_dir=entry,
+            default_image=default_img,
+        )
+    return engines
+
+
+def ensure_docker() -> None:
+    if shutil.which("docker") is None:
+        sys.exit("[error] 'docker' binary not found in PATH.")
+
+
+def image_exists(image: str) -> bool:
+    res = subprocess.run(
+        ["docker", "image", "inspect", image],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return res.returncode == 0
+
+
+def resolve_project_root(arg: str | None) -> Path:
+    return Path(arg or ".").expanduser().resolve()
+
+
+def resolve_manifest(project_root: Path, doc_ref: str) -> Path:
+    """Resolve a doc name or path to its Presentation.toml."""
+    direct = Path(doc_ref).expanduser()
+    if direct.is_file() and direct.name == "Presentation.toml":
+        return direct.resolve()
+    if direct.is_dir() and (direct / "Presentation.toml").is_file():
+        return (direct / "Presentation.toml").resolve()
+
+    by_rel = project_root / doc_ref
+    if by_rel.is_file() and by_rel.name == "Presentation.toml":
+        return by_rel.resolve()
+    if by_rel.is_dir() and (by_rel / "Presentation.toml").is_file():
+        return (by_rel / "Presentation.toml").resolve()
+
+    canonical = project_root / DEFAULT_PRESENTATIONS_REL / "src" / doc_ref / "Presentation.toml"
+    if canonical.is_file():
+        return canonical.resolve()
+
+    sys.exit(
+        f"[error] Presentation manifest not found for '{doc_ref}'. "
+        f"Expected: {canonical}"
+    )
+
+
+def read_manifest_raw(manifest_path: Path) -> dict[str, Any]:
+    try:
+        data = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        sys.exit(f"[error] Failed to parse {manifest_path}: {exc}")
+    if not isinstance(data.get("presentation"), dict):
+        sys.exit(f"[error] Missing [presentation] table in {manifest_path}")
+    return data
+
+
+def read_manifest_engine(manifest_path: Path) -> str:
+    data = read_manifest_raw(manifest_path)
+    return str(data["presentation"].get("engine") or "marp").lower()
+
+
+def require_engine(engine_name: str, engines: dict[str, EngineSpec]) -> EngineSpec:
+    if engine_name not in engines:
+        avail = ", ".join(sorted(engines)) or "(none)"
+        sys.exit(f"[error] Unknown presentation engine '{engine_name}'. Available: {avail}")
+    return engines[engine_name]
+
+
+def container_rel_path(path: Path, project_root: Path) -> str:
+    try:
+        rel = path.resolve().relative_to(project_root.resolve())
+    except ValueError:
+        sys.exit(
+            f"[error] Path {path} is outside project root {project_root}; "
+            "pass --project-root pointing to an ancestor directory."
+        )
+    return f"/workspace/repo/{rel.as_posix()}"
+
+
+def run_engine_container(
+    engine: EngineSpec,
+    project_root: Path,
+    manifest_path: Path,
+    runner_args: list[str],
+    *,
+    image_override: str | None = None,
+    port_publish: int | None = None,
+    interactive: bool = False,
+) -> int:
+    ensure_docker()
+    image = image_override or engine.default_image
+    if not image_exists(image):
+        sys.exit(
+            f"[error] Docker image '{image}' is not available locally.\n"
+            f"Build it first with:\n"
+            f"  {cli_invocation(project_root)} build-image --engine {engine.name}\n"
+            f"or pull it with:\n"
+            f"  docker pull {image}"
+        )
+
+    cache_dir = project_root / DEFAULT_CACHE_REL
+    output_dir = project_root / DEFAULT_PRESENTATIONS_REL
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    cmd = ["docker", "run", "--rm", "--init"]
+    if interactive:
+        cmd.append("-it")
+    if hasattr(os, "getuid") and hasattr(os, "getgid"):
+        cmd.extend(["--user", f"{os.getuid()}:{os.getgid()}"])
+    if port_publish is not None:
+        cmd.extend(["-p", f"127.0.0.1:{port_publish}:{port_publish}"])
+
+    cmd.extend(
+        [
+            "-v",
+            f"{project_root}:/workspace/repo",
+            "-e",
+            "HOME=/tmp",
+            image,
+            "--manifest",
+            container_rel_path(manifest_path, project_root),
+            "--repo-root",
+            "/workspace/repo",
+            "--cache-dir",
+            container_rel_path(cache_dir, project_root),
+            "--output-dir",
+            container_rel_path(output_dir, project_root),
+        ]
+    )
+    cmd.extend(runner_args)
+
+    res = subprocess.run(cmd)
+    return res.returncode
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    project_root = resolve_project_root(args.project_root)
+    doc_name = args.doc_name.strip()
+    if not DOC_NAME_RE.match(doc_name):
+        sys.exit(
+            f"[error] Invalid doc name '{doc_name}'. "
+            "Use letters, digits, '.', '_' or '-' starting with an alphanumeric character."
+        )
+
+    engines = discover_engines()
+    engine_name = args.engine.lower()
+    require_engine(engine_name, engines)
+
+    src_dir = project_root / DEFAULT_PRESENTATIONS_REL / "src" / doc_name
+    if src_dir.exists() and not args.force:
+        sys.exit(f"[error] Presentation directory already exists: {src_dir} (use --force to overwrite)")
+
+    formats = [f.strip().lower() for f in args.formats.split(",") if f.strip()]
+    if not formats:
+        sys.exit("[error] --formats must specify at least one format (e.g. pdf,html)")
+    invalid_fmts = [f for f in formats if f not in SUPPORTED_FORMATS]
+    if invalid_fmts:
+        sys.exit(
+            f"[error] Unsupported format(s): {', '.join(invalid_fmts)} "
+            f"(supported: {', '.join(sorted(SUPPORTED_FORMATS))})"
+        )
+
+    title = args.title or doc_name.replace("-", " ").replace("_", " ").title()
+    subtitle = args.subtitle or ""
+    author = args.author or ""
+    lang = args.lang
+
+    (src_dir / "assets").mkdir(parents=True, exist_ok=True)
+    (src_dir / "assets" / ".gitkeep").write_text("", encoding="utf-8")
+
+    engine_section = "\n[engine.marp]\nhtml = true\n" if engine_name == "marp" else ""
+    formats_toml = ", ".join(json.dumps(f) for f in formats)
+    manifest_text = (
+        "[presentation]\n"
+        f"title = {json.dumps(title, ensure_ascii=False)}\n"
+        f"subtitle = {json.dumps(subtitle, ensure_ascii=False)}\n"
+        f"author = {json.dumps(author, ensure_ascii=False)}\n"
+        f"lang = {json.dumps(lang)}\n"
+        f"engine = {json.dumps(engine_name)}\n"
+        f"theme = {json.dumps(args.theme)}\n"
+        'aspect_ratio = "16:9"\n'
+        f"formats = [{formats_toml}]\n"
+        "paginate = true\n"
+        f"footer = {json.dumps(title, ensure_ascii=False)}\n"
+        "title_slide = true\n"
+        "section_slides = false\n"
+        "\n"
+        "[mermaid]\n"
+        'theme = "auto"\n'
+        f"{engine_section}"
+        "\n"
+        "[[segments]]\n"
+        'file = "intro.md"\n'
+        'title = "Overview"\n'
+        "\n"
+        "[[segments]]\n"
+        'file = "scenario.md"\n'
+        'title = "Walkthrough"\n'
+    )
+    (src_dir / "Presentation.toml").write_text(manifest_text, encoding="utf-8")
+
+    intro_md = (
+        "# Problem & Goal\n\n"
+        "- State the core engineering problem in one concise bullet.\n"
+        "- Highlight the key constraint that shapes the architecture.\n"
+        "- Show what the audience will take away from this deck.\n\n"
+        '<div class="callout">\n'
+        "<strong>Key takeaway:</strong> Keep each slide focused on one clear idea; put narration in speaker notes.\n"
+        "</div>\n\n"
+        "<!-- Speaker notes: expand on context, motivation, and metrics here. -->\n"
+    )
+    (src_dir / "intro.md").write_text(intro_md, encoding="utf-8")
+
+    scenario_md = (
+        '<span class="badge">Scenario • Step 1 / 2</span>\n\n'
+        "# Architecture Flow\n\n"
+        "```mermaid\n"
+        "flowchart LR\n"
+        "    A[Input] --> B[Processor]\n"
+        "    B --> C[Output]\n"
+        "    classDef active fill:#1d5fd6,color:#ffffff,stroke:#0f2752,stroke-width:2px;\n"
+        "    class A active;\n"
+        "```\n\n"
+        "<!-- Speaker notes: walk through Step 1 before advancing to Step 2. -->\n\n"
+        "---\n\n"
+        '<span class="badge">Scenario • Step 2 / 2</span>\n\n'
+        "# Architecture Flow — Processing\n\n"
+        "```mermaid\n"
+        "flowchart LR\n"
+        "    A[Input] --> B[Processor]\n"
+        "    B --> C[Output]\n"
+        "    classDef active fill:#1d5fd6,color:#ffffff,stroke:#0f2752,stroke-width:2px;\n"
+        "    class B active;\n"
+        "```\n\n"
+        "<!-- Speaker notes: highlight what changed from Step 1 to Step 2. -->\n"
+    )
+    (src_dir / "scenario.md").write_text(scenario_md, encoding="utf-8")
+
+    rel_src = src_dir.relative_to(project_root)
+    print(f"[ok] Initialized presentation: {rel_src}")
+    print(f"  Manifest: {rel_src / 'Presentation.toml'}")
+    print(f"  Next:     {cli_invocation(project_root)} check {doc_name}")
+    return 0
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    project_root = resolve_project_root(args.project_root)
+    src_root = project_root / DEFAULT_PRESENTATIONS_REL / "src"
+    out_root = project_root / DEFAULT_PRESENTATIONS_REL
+
+    if not src_root.is_dir():
+        print(f"[info] No presentations directory found at {src_root}")
+        return 0
+
+    manifests = sorted(src_root.glob("*/Presentation.toml"))
+    if not manifests:
+        print(f"[info] No presentations found in {src_root}")
+        return 0
+
+    for mf in manifests:
+        doc_name = mf.parent.name
+        data = read_manifest_raw(mf)
+        pres = data["presentation"]
+        engine = str(pres.get("engine") or "marp")
+        fmts = pres.get("formats") or [pres.get("format", "pdf")]
+        segs = data.get("segments") or []
+        enabled_segs = sum(
+            1 for s in segs if (isinstance(s, str) or bool(s.get("enabled", True)))
+        )
+        built = [f for f in fmts if (out_root / f"{doc_name}.{f}").is_file()]
+        built_str = ", ".join(built) if built else "not built"
+        print(
+            f"- {doc_name}: engine={engine}, formats={','.join(fmts)}, "
+            f"segments={enabled_segs}/{len(segs)}, built=[{built_str}]"
+        )
+    return 0
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    project_root = resolve_project_root(args.project_root)
+    manifest_path = resolve_manifest(project_root, args.doc_name)
+    engines = discover_engines()
+    engine = require_engine(read_manifest_engine(manifest_path), engines)
+
+    if args.static_only and engine.name == "marp":
+        # Run static checks directly on host with zero Docker overhead
+        runner_py = engine.dockerfile_dir / "runner.py"
+        cmd = [
+            sys.executable,
+            str(runner_py),
+            "--manifest",
+            str(manifest_path),
+            "--repo-root",
+            str(project_root),
+            "--cache-dir",
+            str(project_root / DEFAULT_CACHE_REL),
+            "--output-dir",
+            str(project_root / DEFAULT_PRESENTATIONS_REL),
+            "--action",
+            "check",
+            "--static-only",
+        ]
+        if args.variant:
+            cmd.extend(["--variant", args.variant])
+        if args.segment:
+            cmd.extend(["--segment", args.segment])
+        if args.strict:
+            cmd.append("--strict")
+        return subprocess.run(cmd).returncode
+
+    runner_args = ["--action", "check"]
+    if args.variant:
+        runner_args.extend(["--variant", args.variant])
+    if args.segment:
+        runner_args.extend(["--segment", args.segment])
+    if args.static_only:
+        runner_args.append("--static-only")
+    if args.strict:
+        runner_args.append("--strict")
+    return run_engine_container(
+        engine,
+        project_root,
+        manifest_path,
+        runner_args,
+        image_override=args.image,
+    )
+
+
+def cmd_preview(args: argparse.Namespace) -> int:
+    project_root = resolve_project_root(args.project_root)
+    manifest_path = resolve_manifest(project_root, args.doc_name)
+    engines = discover_engines()
+    engine = require_engine(read_manifest_engine(manifest_path), engines)
+
+    runner_args = ["--action", "preview"]
+    if args.variant:
+        runner_args.extend(["--variant", args.variant])
+    if args.segment:
+        runner_args.extend(["--segment", args.segment])
+
+    return run_engine_container(
+        engine,
+        project_root,
+        manifest_path,
+        runner_args,
+        image_override=args.image,
+    )
+
+
+def cmd_build(args: argparse.Namespace) -> int:
+    project_root = resolve_project_root(args.project_root)
+    engines = discover_engines()
+
+    if args.all:
+        src_root = project_root / DEFAULT_PRESENTATIONS_REL / "src"
+        manifests = sorted(src_root.glob("*/Presentation.toml")) if src_root.is_dir() else []
+        if not manifests:
+            print(f"[info] No presentations found in {src_root}")
+            return 0
+    else:
+        if not args.doc_name:
+            sys.exit("[error] Provide <doc_name> or pass --all")
+        manifests = [resolve_manifest(project_root, args.doc_name)]
+
+    rc = 0
+    for mf in manifests:
+        engine = require_engine(read_manifest_engine(mf), engines)
+        runner_args = ["--action", "build"]
+        if args.variant:
+            runner_args.extend(["--variant", args.variant])
+        if args.formats:
+            runner_args.extend(["--formats", args.formats])
+        if args.force:
+            runner_args.append("--force")
+        res = run_engine_container(
+            engine,
+            project_root,
+            mf,
+            runner_args,
+            image_override=args.image,
+        )
+        if res != 0:
+            rc = res
+    return rc
+
+
+def cmd_watch(args: argparse.Namespace) -> int:
+    project_root = resolve_project_root(args.project_root)
+    manifest_path = resolve_manifest(project_root, args.doc_name)
+    engines = discover_engines()
+    engine = require_engine(read_manifest_engine(manifest_path), engines)
+
+    runner_args = ["--action", "watch", "--port", str(args.port)]
+    if args.variant:
+        runner_args.extend(["--variant", args.variant])
+
+    return run_engine_container(
+        engine,
+        project_root,
+        manifest_path,
+        runner_args,
+        image_override=args.image,
+        port_publish=args.port,
+        interactive=sys.stdin.isatty(),
+    )
+
+
+def cmd_build_image(args: argparse.Namespace) -> int:
+    ensure_docker()
+    engines = discover_engines()
+    if args.engine == "all":
+        if args.image:
+            sys.exit("[error] --image cannot be combined with --engine all")
+        targets = list(engines.values())
+    else:
+        targets = [require_engine(args.engine.lower(), engines)]
+
+    for eng in targets:
+        image = args.image or eng.default_image
+        cmd = [
+            "docker",
+            "build",
+            "-t",
+            image,
+            "-f",
+            str(eng.dockerfile_dir / "Dockerfile"),
+            str(eng.dockerfile_dir),
+        ]
+        if args.no_cache:
+            cmd.insert(2, "--no-cache")
+        print(f"[build-image] Building '{eng.name}' -> {image}")
+        res = subprocess.run(cmd)
+        if res.returncode != 0:
+            return res.returncode
+        print(f"[ok] Built Docker image: {image}")
+    return 0
+
+
+def load_json_file(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {}
+    text = path.read_text(encoding="utf-8").strip()
+    if not text:
+        return {}
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        sys.exit(f"[error] Expected JSON object in {path}")
+    return data
+
+
+def save_json_file(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def cmd_link_skills(args: argparse.Namespace) -> int:
+    workspace = resolve_project_root(args.workspace)
+    skills_src = AGENTIC_ROOT / "skills"
+    if not skills_src.is_dir():
+        sys.exit(f"[error] Skills directory not found: {skills_src}")
+
+    try:
+        rel_skills = str(skills_src.relative_to(workspace))
+    except ValueError:
+        rel_skills = str(skills_src)
+
+    if args.client == "auto":
+        targets: list[str] = []
+        if shutil.which("agy") is not None or (Path.home() / ".gemini").exists():
+            targets.append("agy")
+        if shutil.which("claude") is not None or (Path.home() / ".claude").exists():
+            targets.append("claude")
+        if not targets:
+            targets = ["agy", "claude"]
+    elif args.client == "all":
+        targets = ["agy", "claude"]
+    else:
+        targets = [args.client]
+
+    if "agy" in targets:
+        skills_json = workspace / ".agents" / "skills.json"
+        cfg = load_json_file(skills_json)
+        entries = cfg.setdefault("entries", [])
+        existing = {e.get("path") for e in entries if isinstance(e, dict)}
+        if rel_skills not in existing:
+            entries.append({"path": rel_skills})
+            save_json_file(skills_json, cfg)
+            print(f"[ok] Registered skills in {skills_json}: {rel_skills}")
+        else:
+            print(f"[info] Skills already registered in {skills_json}: {rel_skills}")
+
+    if "claude" in targets:
+        claude_skills_dir = workspace / ".claude" / "skills"
+        claude_skills_dir.mkdir(parents=True, exist_ok=True)
+        for skill_dir in sorted(skills_src.iterdir()):
+            if not skill_dir.is_dir() or not (skill_dir / "SKILL.md").is_file():
+                continue
+            link_path = claude_skills_dir / skill_dir.name
+            if link_path.is_symlink() or link_path.exists():
+                if link_path.resolve() == skill_dir.resolve():
+                    print(f"[info] Claude skill already linked: {link_path}")
+                    continue
+                print(f"[warn] Skipping existing non-matching path: {link_path}", file=sys.stderr)
+                continue
+            link_path.symlink_to(skill_dir)
+            print(f"[ok] Linked Claude skill: {link_path} -> {skill_dir}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Build, check, and preview Markdown presentations via Dockerized engines."
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_init = sub.add_parser("init", help="Scaffold a new presentation under docs/presentations/src/<doc-name>/")
+    p_init.add_argument("doc_name", help="Presentation folder / output stem (e.g. system-architecture)")
+    p_init.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
+    p_init.add_argument("--title", default=None, help="Presentation title")
+    p_init.add_argument("--subtitle", default="", help="Presentation subtitle")
+    p_init.add_argument("--author", default="", help="Author name")
+    p_init.add_argument("--lang", default="en", help="Document language code (default: en)")
+    p_init.add_argument("--engine", default="marp", help="Rendering engine (default: marp)")
+    p_init.add_argument("--theme", default="clean-light", help="Theme name (clean-light, technical-dark, or .css)")
+    p_init.add_argument("--formats", default="pdf,html", help="Comma-separated output formats (default: pdf,html)")
+    p_init.add_argument("--force", action="store_true", help="Overwrite existing directory")
+    p_init.set_defaults(func=cmd_init)
+
+    p_list = sub.add_parser("list", help="List presentations in docs/presentations/src/")
+    p_list.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
+    p_list.set_defaults(func=cmd_list)
+
+    p_check = sub.add_parser("check", help="Validate manifest, assets, slide density, and headless overflow")
+    p_check.add_argument("doc_name", help="Presentation name or path")
+    p_check.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
+    p_check.add_argument("--variant", default=None, help="Optional variant defined in Presentation.toml")
+    p_check.add_argument("--segment", default=None, help="Check only a single segment file")
+    p_check.add_argument("--static-only", action="store_true", help="Run host-only static lint without Docker")
+    p_check.add_argument("--strict", action="store_true", help="Treat warnings as errors")
+    p_check.add_argument("--image", default=None, help="Override engine Docker image")
+    p_check.set_defaults(func=cmd_check)
+
+    p_prev = sub.add_parser("preview", help="Render slides to PNG images in .cache/presentation/ for visual review")
+    p_prev.add_argument("doc_name", help="Presentation name or path")
+    p_prev.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
+    p_prev.add_argument("--variant", default=None, help="Optional variant defined in Presentation.toml")
+    p_prev.add_argument("--segment", default=None, help="Render only a single segment file (fast iteration)")
+    p_prev.add_argument("--image", default=None, help="Override engine Docker image")
+    p_prev.set_defaults(func=cmd_preview)
+
+    p_build = sub.add_parser("build", help="Build final read-only outputs into docs/presentations/<doc-name>.<ext>")
+    p_build.add_argument("doc_name", nargs="?", default=None, help="Presentation name or path")
+    p_build.add_argument("--all", action="store_true", help="Build all presentations under docs/presentations/src/")
+    p_build.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
+    p_build.add_argument("--variant", default=None, help="Optional variant defined in Presentation.toml")
+    p_build.add_argument("--formats", default=None, help="Override comma-separated formats (pdf,html,pptx)")
+    p_build.add_argument("--force", action="store_true", help="Rebuild even if input hash is unchanged")
+    p_build.add_argument("--image", default=None, help="Override engine Docker image")
+    p_build.set_defaults(func=cmd_build)
+
+    p_watch = sub.add_parser("watch", help="Run live preview server on localhost")
+    p_watch.add_argument("doc_name", help="Presentation name or path")
+    p_watch.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
+    p_watch.add_argument("--variant", default=None, help="Optional variant defined in Presentation.toml")
+    p_watch.add_argument("--port", type=int, default=8080, help="Localhost port (default: 8080)")
+    p_watch.add_argument("--image", default=None, help="Override engine Docker image")
+    p_watch.set_defaults(func=cmd_watch)
+
+    p_img = sub.add_parser("build-image", help="Build the Docker image for a presentation engine")
+    p_img.add_argument("--engine", default="marp", help="Engine name or 'all' (default: marp)")
+    p_img.add_argument("--image", default=None, help="Custom image tag")
+    p_img.add_argument("--no-cache", action="store_true", help="Pass --no-cache to docker build")
+    p_img.set_defaults(func=cmd_build_image)
+
+    p_skills = sub.add_parser("link-skills", help="Register agentic/skills in agy and Claude Code configs")
+    p_skills.add_argument("--workspace", default=".", help="Target workspace root (default: cwd)")
+    p_skills.add_argument("--client", default="auto", choices=["auto", "agy", "claude", "all"])
+    p_skills.set_defaults(func=cmd_link_skills)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

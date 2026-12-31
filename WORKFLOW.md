@@ -188,7 +188,7 @@ Create a single plan and tracking file in the `project/` directory at the reposi
 
 - **Naming convention:** `PLAN_<short_readable_name>.md`
   - Example: `PLAN_analytics_integration.md`
-- **Template:** Copy [templates/plan.md](templates/plan.md). It holds the Workflow Reference blockquote, the Plan Lifecycle metadata, every section, and the task format. Write relative links with the repository root as the base.
+- **Template:** Copy [templates/plan.md](templates/plan.md). It holds the Workflow Reference blockquote, the Plan Lifecycle metadata, every section, and the task format. Write standard relative Markdown links resolved from `project/` (for example, `../agentic/WORKFLOW.md`).
 - A **Standard change** plan keeps all 8 sections of the template.
 - A **Minor change** plan keeps only Feature Summary and Execution Tasks. It states the Triad Test Plan inside each task's Specification instead of a separate Testing Strategy section, and it never omits the Triad Test Plan itself.
 - A High-Risk Category always uses the Standard change plan sections, regardless of file count or line count.
@@ -421,7 +421,7 @@ Before archiving:
    - **Acceptance-criterion results:** one line per criterion in the Acceptance Criteria section.
    - **Residual risks:** known limitations, user-accepted `WARNING` items, or follow-up work the plan does not cover.
 4. Set the plan's Status to `completed`.
-5. **Finalize the associated proposal (if any):** When the plan's Feature Summary references a proposal in `docs/proposals/` (see `agentic/PROPOSAL.md`), the proposal is implemented. Update its Status to `implemented`, set its `Implemented` field to the current ISO 8601 date, and move it to `docs/proposals/done/` with a `<yymmdd>_` filename prefix (the implementation date in `YYMMDD` format, so the directory sorts by finalization date):
+5. **Finalize the associated proposal (if any):** When the plan's Feature Summary references a proposal in `docs/proposals/` (see `agentic/PROPOSAL.md`), the proposal is implemented. Update its Status to `implemented`, set its `Implemented` field to the current ISO 8601 date, adjust any file-relative Markdown links inside the proposal for the extra directory depth (`../../` → `../../../`), and move it to `docs/proposals/done/` with a `<yymmdd>_` filename prefix (the implementation date in `YYMMDD` format, so the directory sorts by finalization date):
 ```bash
 git mv docs/proposals/<name>.md docs/proposals/done/<yymmdd>_<name>.md
 git commit -m "Mark architecture proposal implemented: <name>"

@@ -1,7 +1,7 @@
 # Architecture Proposal: <Human-Readable Title>
-<!-- Link base: write relative links with the repository root as the base. -->
+<!-- Link base: write standard relative Markdown links resolved from this file's directory (docs/proposals/). -->
 
-> **Note:** This proposal follows the workflow defined in [PROPOSAL.md](agentic/PROPOSAL.md).
+> **Note:** This proposal follows the workflow defined in [PROPOSAL.md](../../agentic/PROPOSAL.md).
 
 - **Author:** <name or agent session>
 - **Created:** <ISO 8601 date>

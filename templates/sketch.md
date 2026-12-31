@@ -1,7 +1,7 @@
 # Design Sketch: <Human-Readable Title>
-<!-- Link base: write relative links with the repository root as the base. -->
+<!-- Link base: write standard relative Markdown links resolved from this file's directory (docs/ or docs/sketches/). -->
 
-> **Note:** This sketch follows the workflow defined in [SKETCH.md](agentic/SKETCH.md).
+> **Note:** This sketch follows the workflow defined in [SKETCH.md](../agentic/SKETCH.md).
 
 - **Author:** <name or agent session>
 - **Created:** <ISO 8601 date>

@@ -14,7 +14,7 @@ Multiple active proposals may coexist in `docs/proposals/` concurrently.
 Implemented proposals move to `docs/proposals/done/` (see Proposal Lifecycle).
 Git tracks proposal files. Proposals are version-controlled documents, unlike local plan files in `project/`.
 Create the `docs/proposals/` and `docs/proposals/done/` directories if they do not exist.
-Write relative links in proposal files with the repository root as the base.
+Write standard relative Markdown links resolved from `docs/proposals/` (for example, `../../agentic/PROPOSAL.md`).
 
 ### Naming Convention
 

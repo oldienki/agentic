@@ -28,7 +28,7 @@ Multiple active sketches may coexist; store additional or independent sketches u
 
 Git tracks sketch files.
 Create `docs/` or `docs/sketches/` if the directory does not exist.
-Write relative links in sketch files with the repository root as the base.
+Write standard relative Markdown links resolved from the sketch file's directory (`../agentic/SKETCH.md` from `docs/SKETCH.md`, or `../../agentic/SKETCH.md` from `docs/sketches/<name>.md`).
 
 ### Naming Convention (Multi-Sketch Projects)
 

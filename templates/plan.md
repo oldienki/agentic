@@ -1,4 +1,4 @@
-> **Note:** This plan is executed according to the strict workflow rules defined in [WORKFLOW.md](agentic/WORKFLOW.md).
+> **Note:** This plan is executed according to the strict workflow rules defined in [WORKFLOW.md](../agentic/WORKFLOW.md).
 
 - **Branch:** `<branch>`
 - **Base Commit:** `<short_hash>`
@@ -10,7 +10,7 @@
 - **Last Update:** <ISO 8601 timestamp>
 
 # Plan: <Human-Readable Title>
-<!-- Link base: write relative links with the repository root as the base. -->
+<!-- Link base: write standard relative Markdown links resolved from this file's directory (project/). -->
 <!-- A Minor change plan keeps only Feature Summary and Execution Tasks. A High-Risk plan keeps every section. -->
 
 ## 1. Feature Summary

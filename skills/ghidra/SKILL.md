@@ -9,14 +9,5 @@ description: >-
 
 # Ghidra Binary Investigation Skill
 
-Follow the complete workflow in [GHIDRA.md](../../GHIDRA.md).
-
-## Quick Execution Checklist
-
-1. Read [GHIDRA.md](../../GHIDRA.md) before starting any binary investigation.
-2. Follow Phases 0–5 strictly:
-   - **Phase 0:** Ensure `.ghidra.json` exists (`init` if missing) and the backend is running (`status` -> `up` if stopped) via [ghidra-mcp.py](../../tools/ghidra/ghidra-mcp.py).
-   - **Phase 1:** Check existing `docs/re-notes/` and `docs/re-exports/INDEX.md`; import only the needed binary/headers incrementally if not yet loaded.
-   - **Phase 2–3:** Start from a concrete symbol, string, or header type anchor and traverse only the relevant call/data path via Ghidra MCP tools.
-   - **Phase 4:** Persist verified renames, types, and comments back into Ghidra and export readable `.c` / `types.h` files.
-   - **Phase 5:** Deliver a Markdown report with exact addresses, struct offsets, and a dynamic verification step.
+Read `docs/NOTES.md` (if present) and follow [GHIDRA.md](../../GHIDRA.md) strictly across Phases 0–5 using [ghidra-mcp.py](../../tools/ghidra/ghidra-mcp.py).
+Check existing `docs/re-notes/` and `docs/re-exports/INDEX.md` before querying Ghidra, persist verified annotations back into Ghidra, and bind findings to exact binary SHA256 digests.

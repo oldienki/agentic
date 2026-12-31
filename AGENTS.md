@@ -28,8 +28,8 @@ Default lifecycle: **Sketch** (`SKETCH.md`) → **Proposal** (`PROPOSAL.md`) →
 | Code Review / PR Audit / Diff Inspection | `agentic/REVIEW.md` + `agentic/lang/<lang>/REVIEW.md` (`rust`, `fs`, `python`, `bash`; optional parallel role agents: `agentic/REVIEW_AGENTS.md`) or `WORKFLOW.md` Phase 5.2 | `agentic/skills/review/SKILL.md` (`review`) |
 | Architecture Extraction / System Map | `agentic/REARCHITECT.md` | `agentic/skills/re-architect/SKILL.md` (`re-architect`; optional `ghidra`) |
 | Human-Facing Documentation / Technical Article | `agentic/ARTICLE.md` | `agentic/skills/article/SKILL.md` (`article`) |
-| Version / Revision History | `agentic/REVISION.md` | — |
-| Upstream Dependency Feature Request / Bug Report | `agentic/REQUEST.md` | — |
+| Version / Revision History | `agentic/REVISION.md` | `agentic/skills/revision/SKILL.md` (`revision`) |
+| Upstream Dependency Feature Request / Bug Report | `agentic/REQUEST.md` | `agentic/skills/request/SKILL.md` (`request`) |
 | Technical Presentations (Markdown + Mermaid → PDF/HTML/PPTX) | `agentic/PRESENTATION.md` | `agentic/skills/presentation/SKILL.md` (`presentation`) |
 | Technical Audio & Slide-Video Deep Dives (Local ONNX TTS) | `agentic/DEEPDIVE.md` | `agentic/skills/deepdive/SKILL.md` (`deepdive`) |
 | Closed-Source Binary / SDK Reverse Engineering (Ghidra MCP) | `agentic/GHIDRA.md` | `agentic/skills/ghidra/SKILL.md` (`ghidra`) |

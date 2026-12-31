@@ -35,6 +35,13 @@ publish-presentation-image:
 link-skills workspace=".." client="auto":
     python3 scripts/link-skills.py --workspace {{workspace}} --client {{client}}
 
+# Run every unit test suite (scripts, presentation, deepdive, ghidra); no Docker required
+test: test-scripts test-presentation test-deepdive test-ghidra
+
+# Run Ghidra MCP tooling unit tests (docker and pyghidra are faked)
+test-ghidra:
+    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/ghidra/tests -v
+
 # Run shared script unit tests
 test-scripts:
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -v

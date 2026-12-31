@@ -174,6 +174,7 @@ Available language supplements:
 - Rust: [lang/rust/REVIEW.md](lang/rust/REVIEW.md)
 - F#: [lang/fs/REVIEW.md](lang/fs/REVIEW.md)
 - Python: [lang/python/REVIEW.md](lang/python/REVIEW.md)
+- Go: [lang/go/REVIEW.md](lang/go/REVIEW.md)
 - Bash / POSIX `sh`: [lang/bash/REVIEW.md](lang/bash/REVIEW.md)
 
 To add a review role to a language:

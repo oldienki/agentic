@@ -51,6 +51,8 @@ Before generating diagrams and descriptions, perform a 4-step preliminary scan:
 Before decomposing modules, apply recommendations from the relevant file depending on the project stack:
 * **Rust**: `agentic/lang/rust/RUST_ARCHITECT.md`
 * **F#**: `agentic/lang/fs/FS_ARCHITECT.md`
+* **Python**: `agentic/lang/python/PYTHON_ARCHITECT.md`
+* **Go**: `agentic/lang/go/GO_ARCHITECT.md`
 * **Bash**: `agentic/lang/bash/BASH_ARCHITECT.md`
 * For languages without a dedicated file, use general heuristics: entrypoints → modules → data types → error handling → concurrency.
 * File name format: `agentic/lang/<lang>/<LANG>_ARCHITECT.md` (e.g., `agentic/lang/ts/TS_ARCHITECT.md`).

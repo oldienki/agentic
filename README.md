@@ -32,9 +32,9 @@ Document templates live in [templates/](templates/): [plan.md](templates/plan.md
 | :--- | :--- | :--- | :--- |
 | Rust | [RUST_WORKFLOW.md](lang/rust/RUST_WORKFLOW.md) | [RUST_ARCHITECT.md](lang/rust/RUST_ARCHITECT.md) | [REVIEW.md](lang/rust/REVIEW.md): Unsafe Soundness, Concurrency, Systems Architect, Embedded Baremetal, Cross-Cutting |
 | F# | [FS_WORKFLOW.md](lang/fs/FS_WORKFLOW.md) | [FS_ARCHITECT.md](lang/fs/FS_ARCHITECT.md) | [REVIEW.md](lang/fs/REVIEW.md): Type-Driven Architect, Concurrency, Cross-Cutting, Interop & Unsafe, Performance |
-| Python | [PYTHON_WORKFLOW.md](lang/python/PYTHON_WORKFLOW.md) | — | [REVIEW.md](lang/python/REVIEW.md): Process & Shell Safety, Resource Lifecycle, Reliability & External I/O, Python Architect |
+| Python | [PYTHON_WORKFLOW.md](lang/python/PYTHON_WORKFLOW.md) | [PYTHON_ARCHITECT.md](lang/python/PYTHON_ARCHITECT.md) | [REVIEW.md](lang/python/REVIEW.md): Process & Shell Safety, Resource Lifecycle, Reliability & External I/O, Python Architect |
 | Bash / POSIX `sh` | [BASH_WORKFLOW.md](lang/bash/BASH_WORKFLOW.md) | [BASH_ARCHITECT.md](lang/bash/BASH_ARCHITECT.md) | [REVIEW.md](lang/bash/REVIEW.md): Quoting & Injection, POSIX Portability, Process & Cleanup |
-| Go | [GO_WORKFLOW.md](lang/go/GO_WORKFLOW.md) | — | — |
+| Go | [GO_WORKFLOW.md](lang/go/GO_WORKFLOW.md) | [GO_ARCHITECT.md](lang/go/GO_ARCHITECT.md) | [REVIEW.md](lang/go/REVIEW.md): Concurrency & Context, Error & Resource Reliability, Performance & Allocation, Go Architect |
 
 Without a review file, Phase 5 uses the Baseline Change Review Checklist in `WORKFLOW.md`.
 Without a workflow file, the agent asks the user for the format, test, lint, and dependency-check commands.

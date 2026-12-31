@@ -3,7 +3,7 @@ name: review
 description: >-
   Run a multi-pass, role-based code review of a diff, branch, commit range, or set of files using
   agentic/REVIEW.md and language supplements in agentic/lang/<lang>/REVIEW.md (Rust, F#, Python,
-  Bash/POSIX sh), or the Baseline Change Review Checklist for other languages. Produces
+  Go, Bash/POSIX sh), or the Baseline Change Review Checklist for other languages. Produces
   REVIEW_PLAN.md, INTERMEDIATE_REVIEW.md, and FINAL_REVIEW.md with a verdict. Use when the user
   asks to review code, audit a PR, inspect a diff, or when WORKFLOW.md Phase 5 reviews a plan.
 ---

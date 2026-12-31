@@ -132,7 +132,7 @@ Run every check before marking the document `sent`.
 
 Copy this skeleton for Phase 3:
 
-```markdown
+````markdown
 # Feature Request: <title>
 
 - **Author:**
@@ -206,7 +206,7 @@ Observed: `<output>`
 - <upstream file:symbol>
 - <related upstream issue/PR>
 - <downstream consumer file>
-```
+````
 
 ## Anti-Patterns
 

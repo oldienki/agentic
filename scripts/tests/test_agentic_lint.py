@@ -366,5 +366,55 @@ class TestNegativeCases(LintTestCase):
             self.assertEqual(lint.main(["fingerprint", str(self.repo.root / "missing.md")]), 2)
 
 
+class TestSelfLinter(unittest.TestCase):
+    def test_live_agentic_repo_passes_self_check(self) -> None:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = lint.main(["--self", "--strict"])
+        self.assertEqual(rc, 0, msg=out.getvalue())
+
+    def test_self_linter_detects_all_failure_modes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "AGENTS.md").write_text("# Router\n", encoding="utf-8")
+            (root / "DOC.md").write_text(
+                "Broken [link](missing.md) and inline `[ok](ignored.md)`.\n```bash\necho unclosed\n",
+                encoding="utf-8",
+            )
+            (root / "skills" / "demo").mkdir(parents=True)
+            (root / "skills" / "demo" / "SKILL.md").write_text(
+                "---\nname: wrong\ndescription: >-\n  \n---\n# Demo\n",
+                encoding="utf-8",
+            )
+            (root / "lang" / "x" / "review_roles").mkdir(parents=True)
+            (root / "lang" / "x" / "REVIEW.md").write_text(
+                "# X\nUses `agentic/lang/x/review_roles/missing.md`.\n",
+                encoding="utf-8",
+            )
+            (root / "lang" / "x" / "review_roles" / "bad.md").write_text(
+                "## Role Guideline: Bad\n\n## Persona & Mindset\n",
+                encoding="utf-8",
+            )
+            (root / "templates").mkdir()
+            (root / "templates" / "plan.md").write_text("# Broken template\n", encoding="utf-8")
+
+            findings = lint.SelfLinter(root).run()
+            msgs = " ".join(f"{f.check}: {f.message}" for f in findings)
+            for expected in (
+                "self-fences: unclosed fenced code block",
+                "self-links: broken relative link 'missing.md'",
+                "self-skills: frontmatter name 'wrong'",
+                "self-skills: frontmatter description is empty",
+                "self-skills: skill 'demo' is not registered in AGENTS.md",
+                "self-reviews: language REVIEW.md must reference '../../REVIEW.md'",
+                "self-reviews: referenced role file not found",
+                "self-reviews: role file must define the 5 canonical '###' sections",
+                "self-templates: missing template 'proposal.md'",
+                "self-templates: plan template header fields",
+            ):
+                self.assertIn(expected, msgs)
+            self.assertNotIn("ignored.md", msgs)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -93,6 +93,8 @@ ARCH_HEADER_RE = re.compile(
 )
 ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 PLACEHOLDER_RE = re.compile(r"<[^<>\n]+>")
+INLINE_CODE_RE = re.compile(r"(`+)(?:(?!\1).)*?\1")
+ROLE_REF_RE = re.compile(r"agentic/(lang/[a-z0-9_]+/review_roles/[a-z0-9_]+\.md)")
 PATH_TOKEN_RE = re.compile(r"`([^`\s]+)`|\]\(([^)\s#]+)")
 LINE_SUFFIX_RE = re.compile(r":\d+(?:[-:]\d+)?$")
 FINGERPRINT_LEN = 12
@@ -202,6 +204,37 @@ def parse_iso(value: str) -> datetime | None:
     except ValueError:
         return None
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def parse_skill_frontmatter(text: str) -> dict[str, str] | None:
+    """Parse minimal YAML frontmatter (single-line and folded/block scalar keys) using stdlib only."""
+    m = re.match(r"^---\n(.*?)\n---(?:\n|$)", text, re.S)
+    if not m:
+        return None
+    data: dict[str, str] = {}
+    current_key: str | None = None
+    buf: list[str] = []
+    for raw in m.group(1).splitlines():
+        if current_key is not None:
+            if raw.startswith((" ", "\t")) or not raw.strip():
+                if raw.strip():
+                    buf.append(raw.strip())
+                continue
+            data[current_key] = " ".join(buf).strip()
+            current_key = None
+            buf = []
+        km = re.match(r"^([a-zA-Z0-9_-]+):\s*(.*)$", raw)
+        if not km:
+            continue
+        key, val = km.group(1), km.group(2).strip()
+        if val in (">", ">-", "|", "|-"):
+            current_key = key
+            buf = []
+        else:
+            data[key] = val.strip("'\"")
+    if current_key is not None:
+        data[current_key] = " ".join(buf).strip()
+    return data
 
 
 # --------------------------------------------------------------------------- linter
@@ -580,6 +613,148 @@ class Linter:
                     self.add(path, 1, "warning", "upstream", f"missing section '{name}'")
 
 
+# --------------------------------------------------------------------------- framework self-linter
+
+
+class SelfLinter:
+    """Verify internal consistency of the agentic/ framework repository itself."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root.resolve()
+        self.findings: list[Finding] = []
+
+    def add(self, path: Path, line: int, level: str, check: str, message: str) -> None:
+        rel = path.relative_to(self.root).as_posix() if path.is_absolute() else path.as_posix()
+        self.findings.append(Finding(rel, line, level, check, message))
+
+    def _md_files(self) -> list[Path]:
+        out: list[Path] = []
+        for p in sorted(self.root.rglob("*.md")):
+            rel = p.relative_to(self.root)
+            if rel.parts and rel.parts[0] in (".git", "project"):
+                continue
+            out.append(p)
+        return out
+
+    def run(self) -> list[Finding]:
+        self.check_fences()
+        self.check_internal_links()
+        self.check_skills()
+        self.check_reviews()
+        self.check_templates()
+        return self.findings
+
+    def check_fences(self) -> None:
+        for path in self._md_files():
+            fence_char = ""
+            fence_len = 0
+            open_line = 0
+            for no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                m = FENCE_OPEN_RE.match(line)
+                if not m:
+                    continue
+                tok = m.group("fence")
+                if not fence_char:
+                    fence_char, fence_len, open_line = tok[0], len(tok), no
+                elif tok[0] == fence_char and len(tok) >= fence_len and not line[m.end():].strip():
+                    fence_char, fence_len, open_line = "", 0, 0
+            if fence_char:
+                self.add(path, open_line, "error", "self-fences", f"unclosed fenced code block opened at line {open_line}")
+
+    def check_internal_links(self) -> None:
+        for path in self._md_files():
+            rel = path.relative_to(self.root)
+            if rel.parts[0] == "templates" or rel.parts[:3] == ("docs", "proposals", "done"):
+                continue
+            lines = path.read_text(encoding="utf-8").splitlines()
+            for no, line in iter_prose(lines):
+                cleaned = INLINE_CODE_RE.sub("", line)
+                for target in LINK_TARGET_RE.findall(cleaned):
+                    if target.startswith(("http://", "https://", "mailto:", "#")) or "<" in target or ">" in target:
+                        continue
+                    t = target.split("#", 1)[0]
+                    if not t:
+                        continue
+                    resolved = (path.parent / t).resolve()
+                    if not resolved.exists():
+                        self.add(path, no, "error", "self-links", f"broken relative link '{target}'")
+
+    def check_skills(self) -> None:
+        skills_dir = self.root / "skills"
+        if not skills_dir.is_dir():
+            return
+        agents_path = self.root / "AGENTS.md"
+        agents_text = agents_path.read_text(encoding="utf-8") if agents_path.is_file() else ""
+        for skill_md in sorted(skills_dir.glob("*/SKILL.md")):
+            name = skill_md.parent.name
+            fm = parse_skill_frontmatter(skill_md.read_text(encoding="utf-8"))
+            if fm is None:
+                self.add(skill_md, 1, "error", "self-skills", "missing YAML frontmatter")
+                continue
+            if fm.get("name") != name:
+                self.add(skill_md, 1, "error", "self-skills", f"frontmatter name '{fm.get('name')}' does not match directory '{name}'")
+            if not fm.get("description", "").strip():
+                self.add(skill_md, 1, "error", "self-skills", "frontmatter description is empty")
+            if agents_text and f"agentic/skills/{name}/SKILL.md" not in agents_text:
+                self.add(skill_md, 1, "error", "self-skills", f"skill '{name}' is not registered in AGENTS.md")
+
+    def check_reviews(self) -> None:
+        lang_dir = self.root / "lang"
+        if not lang_dir.is_dir():
+            return
+        for rev in sorted(lang_dir.glob("*/REVIEW.md")):
+            text = rev.read_text(encoding="utf-8")
+            if "../../REVIEW.md" not in text:
+                self.add(rev, 1, "error", "self-reviews", "language REVIEW.md must reference '../../REVIEW.md'")
+            for role_rel in sorted(set(ROLE_REF_RE.findall(text))):
+                if not (self.root / role_rel).is_file():
+                    self.add(rev, 1, "error", "self-reviews", f"referenced role file not found: {role_rel}")
+        for role in sorted(lang_dir.glob("*/review_roles/*.md")):
+            lines = role.read_text(encoding="utf-8").splitlines()
+            h2: list[str] = []
+            h3: list[str] = []
+            for _, line in iter_prose(lines):
+                if line.startswith("## "):
+                    h2.append(line.strip())
+                elif line.startswith("### "):
+                    h3.append(line.strip())
+            if len(h2) != 1 or not h2[0].startswith("## Role Guideline:"):
+                self.add(role, 1, "error", "self-reviews", "role file must have exactly one '## Role Guideline: ...' heading")
+            if (
+                len(h3) != 5
+                or h3[0] != "### Persona & Mindset"
+                or "Inspection Checklist" not in h3[1]
+                or "Anti-Patterns" not in h3[2]
+                or "Best Practices" not in h3[3]
+                or "Severity Assessment Criteria" not in h3[4]
+            ):
+                self.add(role, 1, "error", "self-reviews",
+                         "role file must define the 5 canonical '###' sections (Persona & Mindset, Inspection Checklist, Anti-Patterns, Best Practices, Severity Assessment Criteria)")
+
+    def check_templates(self) -> None:
+        templates = self.root / "templates"
+        if not templates.is_dir():
+            return
+        expected = {
+            "proposal.md": tuple(s.lower() for s in PROPOSAL_SECTIONS),
+            "plan.md": tuple(s.lower() for s in PLAN_SECTIONS_STANDARD),
+            "sketch.md": tuple(s.lower() for s in SKETCH_SECTIONS),
+        }
+        for name, want_sections in expected.items():
+            path = templates / name
+            if not path.is_file():
+                self.add(path, 1, "error", "self-templates", f"missing template '{name}'")
+                continue
+            lines = path.read_text(encoding="utf-8").splitlines()
+            got = tuple(k for k in headings(lines) if k != VALIDATION_HEADING.lower())
+            if got != want_sections:
+                self.add(path, 1, "error", "self-templates", f"template sections do not match linter constants: {got}")
+            if name == "plan.md":
+                got_fields = tuple(header_fields(lines))
+                if got_fields != PLAN_FIELDS:
+                    self.add(path, 1, "error", "self-templates", f"plan template header fields {got_fields} do not match PLAN_FIELDS")
+
+
 # --------------------------------------------------------------------------- CLI
 
 
@@ -587,7 +762,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Lint agentic workflow documents (plans, proposals, sketches, docs).")
     sub = parser.add_subparsers(dest="command")
     check = sub.add_parser("check", help="run the document checks (default)")
-    check.add_argument("--root", default=".", help="project root (default: current directory)")
+    check.add_argument("--root", default=None, help="project root (default: current directory, or agentic/ with --self)")
+    check.add_argument("--self", dest="self_check", action="store_true", help="lint the agentic/ framework repository itself")
     check.add_argument("--strict", action="store_true", help="treat warnings as failures")
     check.add_argument("--only", default=",".join(CHECKS), help=f"comma-separated subset of: {', '.join(CHECKS)}")
     check.add_argument("--format", choices=("text", "json"), default="text", help="output format (default: text)")
@@ -611,17 +787,24 @@ def main(argv: list[str] | None = None) -> int:
         print(f"sha256:{proposal_fingerprint(path.read_text(encoding='utf-8'))}")
         return 0
 
-    only = tuple(c.strip() for c in args.only.split(",") if c.strip())
-    unknown = [c for c in only if c not in CHECKS]
-    if unknown:
-        print(f"error: unknown check(s): {', '.join(unknown)}", file=sys.stderr)
-        return 2
-    root = Path(args.root)
-    if not root.is_dir():
-        print(f"error: no such directory: {root}", file=sys.stderr)
-        return 2
+    if args.self_check:
+        root = Path(args.root) if args.root else Path(__file__).resolve().parent.parent
+        if not root.is_dir():
+            print(f"error: no such directory: {root}", file=sys.stderr)
+            return 2
+        findings = SelfLinter(root).run()
+    else:
+        only = tuple(c.strip() for c in args.only.split(",") if c.strip())
+        unknown = [c for c in only if c not in CHECKS]
+        if unknown:
+            print(f"error: unknown check(s): {', '.join(unknown)}", file=sys.stderr)
+            return 2
+        root = Path(args.root or ".")
+        if not root.is_dir():
+            print(f"error: no such directory: {root}", file=sys.stderr)
+            return 2
+        findings = Linter(root).run(only)
 
-    findings = Linter(root).run(only)
     errors = sum(f.level == "error" for f in findings)
     warnings = len(findings) - errors
     if args.format == "json":

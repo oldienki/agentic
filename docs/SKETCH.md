@@ -88,7 +88,7 @@ Each slice becomes one concrete proposal under `agentic/PROPOSAL.md`, validated 
    - Align Ghidra documentation on `docs/re-exports/` and the actual MCP tool name `list_project_binaries`.
    - Fix unclosed code fences in `lang/rust/REVIEW.md` and `lang/fs/REVIEW.md`, and fix the unquoted image link in `PRESENTATION.md`.
    - Add `agentic/.gitignore`, `agentic/docs/NOTES.md`, fix `ghidra-mcp.yml` branch triggers for `master`, and add `.github/workflows/ci.yml` running all unit tests.
-2. **Unified Review Architecture and Role Consistency** *(planned)*:
+2. **Unified Review Architecture and Role Consistency** *(implemented: `74b389e`, `2ecaa19`, `645f3b4`)*:
    - Extract the common 3-stage review workflow, metadata headers, report templates, escalation rules, and Phase 5 integration into `agentic/REVIEW.md`.
    - Refactor `lang/rust/REVIEW.md`, `lang/fs/REVIEW.md`, `lang/python/REVIEW.md`, and `lang/bash/REVIEW.md` into slim language supplements with full parity (including `Range`, `docs/NOTES.md`, and multi-language routing).
    - Normalize section headings across all `lang/*/review_roles/*.md` files to match one documented schema.

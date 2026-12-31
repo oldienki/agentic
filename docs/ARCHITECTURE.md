@@ -1,4 +1,4 @@
-<!-- Generated: 2026-12-31 | Base commit: 5640a9c -->
+<!-- Generated: 2026-12-31 | Base commit: 645f3b4 -->
 
 # Project Architecture: Agentic Workflow Framework
 
@@ -53,9 +53,9 @@ classDiagram
 
 The repository splits into six functional areas under `agentic/`:
 
-- **Core workflows (`*.md`):** Router (`AGENTS.md`), lifecycle specs (`PROCESS.md`, `SKETCH.md`, `PROPOSAL.md`, `VALIDATE.md`, `WORKFLOW.md`, `REVIEW_AGENTS.md`), documentation specs (`REARCHITECT.md`, `STYLE.md`, `ARTICLE.md`, `REVISION.md`, `REQUEST.md`), and tool guides (`PRESENTATION.md`, `DEEPDIVE.md`, `GHIDRA.md`).
+- **Core workflows (`*.md`):** Router (`AGENTS.md`), lifecycle specs (`PROCESS.md`, `SKETCH.md`, `PROPOSAL.md`, `VALIDATE.md`, `WORKFLOW.md`, `REVIEW.md`, `REVIEW_AGENTS.md`), documentation specs (`REARCHITECT.md`, `STYLE.md`, `ARTICLE.md`, `REVISION.md`, `REQUEST.md`), and tool guides (`PRESENTATION.md`, `DEEPDIVE.md`, `GHIDRA.md`).
 - **Document templates (`templates/`):** Skeletons for local plans (`plan.md`), proposals (`proposal.md`), and design sketches (`sketch.md`).
-- **Language guides (`lang/<lang>/`):** Phase 4 commands, architecture guides, role-based review workflows, role checklists, and durable notes for `rust`, `fs`, `python`, `bash`, and `go`.
+- **Language guides (`lang/<lang>/`):** Phase 4 commands, architecture guides, slim review supplements referencing `REVIEW.md`, normalized role checklists, and durable notes for `rust`, `fs`, `python`, `bash`, and `go`.
 - **Client skills (`skills/<name>/SKILL.md`):** Discoverable skill descriptors for `agy` and Claude Code pointing to core workflows.
 - **Host scripts (`scripts/`):** `agentic-lint.py` validates workflow documents and proposal validation freshness; `link-skills.py` registers skills into `.agents/skills.json` and `.claude/skills/`.
 - **Dockerized tools (`tools/`):** `presentation/` (Marp + Mermaid + Chromium), `deepdive/` (Kokoro/Piper ONNX TTS + FFmpeg), and `ghidra/` (headless `pyghidra-mcp` Streamable HTTP backend + helper scripts).
@@ -153,7 +153,6 @@ sequenceDiagram
 
 ## 7. Architectural Debt & Bottlenecks
 
-- **Duplicated review workflows and drift:** `lang/rust/REVIEW.md` and `lang/fs/REVIEW.md` lack `Range`, `docs/NOTES.md`, multi-language routing, and Phase 5 copy instructions present in `lang/python/REVIEW.md` and `lang/bash/REVIEW.md`.
 - **Contradictory relative link base:** `templates/*.md`, `WORKFLOW.md:178`, `PROPOSAL.md:18`, and `SKETCH.md:28` use repo-root-relative links (broken in Markdown viewers), whereas `ARTICLE.md:33` and `GHIDRA.md:133` use file-relative links.
 - **Tooling hardening gaps:** `ghidra-mcp.py` runs containers as root (no `--user`), `presentation.py` and `deepdive.py` omit subprocess timeouts, and `Justfile` depends on undocumented `git-docker-publish`.
 - **Language and skill gaps:** `lang/python/` lacks `PYTHON_ARCHITECT.md`; `lang/go/` lacks `GO_ARCHITECT.md` and `REVIEW.md`; `REVISION.md` and `REQUEST.md` lack skills.

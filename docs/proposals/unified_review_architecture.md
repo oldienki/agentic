@@ -116,3 +116,8 @@ Execute via `agentic/WORKFLOW.md` (Standard change plan in `project/PLAN_unified
 ## 9. Open Questions
 
 None.
+
+## Validation Record
+
+- **Validated:** 2026-12-31 @ `3c6738e` (body `sha256:8289a3a6f338`)
+- **Findings:** 0 critical, 0 warning, 0 note — validated clean (verified all 17 role files, all `REVIEW.md` references across `agentic/`, and section alignment).

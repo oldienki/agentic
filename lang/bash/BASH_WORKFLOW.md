@@ -68,7 +68,7 @@ env -i bash -c 'set -e; source ./<library>.sh; echo "load-ok"'
 Run the installer/uninstaller in a sandbox (`bash -x`, a temp `PATH`, or a container) when the change touches installation paths. Never run an installer against the real environment just for verification unless the plan explicitly requires it.
 
 ## 4.7 Final Project Check
-Before Phase 5 archives the plan, run the complete project check regardless of which scripts the plan touched:
+Before Phase 6 archives the plan, run the complete project check regardless of which scripts the plan touched:
 ```bash
 shfmt -i 4 -l .
 bash -n <all_scripts>

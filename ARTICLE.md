@@ -51,8 +51,7 @@ Instead, optimize for clarity and human readability:
 
 ## Proposals and Commits
 
-An article must not link to a proposal. This covers `docs/proposals/` and `docs/proposals/done/`.
-A proposal is temporary: Git ignores `docs/proposals/done/`, so a link to an implemented proposal breaks.
+An article never links to a proposal (see [STYLE.md](STYLE.md), References in Documentation).
 
 - **Carry the information.** If the reader needs a fact, a decision, or a reason from a proposal, write it in the article. Do not replace the explanation with "see the proposal".
 - **Cite the commit.** The article may refer to the commit that implemented the logic. Write the short hash in code format, for example `4603513`, so the reader can run `git show` on it.
@@ -156,5 +155,4 @@ Before finishing, verify the article against both the reader's needs and the cod
 - **Missing the "why" and difficulties:** Describing only the happy path or listing files without explaining the underlying problem and friction points.
 - **No trail to the details:** Writing a high-level essay with no links to the technical docs or source code where an engineer can verify specifics.
 - **Unverified assumptions:** Describing how something *probably* works instead of checking the real codebase and docs first.
-- **Link to a proposal:** Pointing the reader to `docs/proposals/` (or `done/`) instead of stating the needed facts. The link breaks when the proposal moves or is deleted.
 - **Code wall:** Pasting large source blocks when a two-sentence conceptual explanation and a file link communicate better.

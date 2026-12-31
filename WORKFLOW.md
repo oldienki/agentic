@@ -12,15 +12,16 @@ Fresh-context sessions rely on these local files for context recovery.
 
 ## Language Notes
 
-The `agentic/<lang>/notes/` directory stores durable, language-specific learnings captured during development: conventions, toolchain gotchas, and reusable patterns that outlive any single plan.
+The `agentic/lang/<lang>/notes/` directory stores durable, language-specific learnings captured during development: conventions, toolchain gotchas, and reusable patterns that outlive any single plan.
 Create the `notes/` directory inside the relevant language folder when writing the first note. Give each note a short `snake_case` filename.
 Consult these notes during Phase 1 triage and Phase 2 plan drafting.
-When Phase 3–4 work exposes a reusable, language-level fact (not a project-specific detail), record it in `agentic/<lang>/notes/` in addition to the plan's Discovered Gotchas & Constraints.
+When Phase 3–4 work exposes a reusable, language-level fact (not a project-specific detail), record it in `agentic/lang/<lang>/notes/` in addition to the plan's Discovered Gotchas & Constraints.
 
 ## Change Tiers
 
-Classify each request before Phase 1.
+Classify each request before Phase 0.
 
+- **Trivial change:** Matches every Trivial Criterion below. Needs no proposal and no plan file. Follows the Trivial Path instead of Phases 0–6, and requires explicit user confirmation before the first edit.
 - **Minor change:** Touches one file, changes at most 50 lines measured as insertions plus deletions in `git diff --stat`, and matches no High-Risk Category. Uses a reduced plan with only Summary and Task List. Phases 3 and 4 still apply in full.
 - **Standard change:** Everything else. Follows all phases with the complete plan structure.
 
@@ -36,6 +37,45 @@ A change matches a High-Risk Category when it touches:
 A High-Risk Category change always uses the Standard change plan, even when it touches one file and changes fewer than 50 lines.
 Record the matched category in the plan's Feature Summary.
 
+### Trivial Criteria
+
+A change is Trivial only when it meets all of these criteria:
+- It matches no High-Risk Category.
+- It changes no public interface, CLI option, exit code, config schema, file format, or dependency.
+- It is one of these kinds:
+  - **Non-executable change:** Documentation, comments, typos, log or message wording, formatting, or configuration that does not change runtime behavior.
+  - **Small fix:** A local correction of existing behavior in one source file, at most 10 changed lines in that file, plus the tests that cover it.
+- No proposal, sketch slice, or acceptance criterion depends on it.
+
+When in doubt, classify the change as Minor. The user may also reclassify any change.
+
+---
+
+## Trivial Path
+
+Use this path instead of Phases 0–6 for a Trivial change.
+
+1. **Preflight:** Confirm the directory is a Git repository. Run `git status --porcelain` and note every pre-existing change. Never stage a pre-existing change.
+2. **Discuss and confirm:** Present the change to the user before any edit:
+   - The files and the approximate lines to change.
+   - The Trivial Criterion the change meets.
+   - For a Small fix: the root cause, the fix, and the regression test.
+   - For a Non-executable change: how you verify it (for example, a render check, a parse check, or a link check).
+   - The commit message.
+   Wait for explicit confirmation. Do not edit files before the user confirms.
+3. **Test first (Small fix only):** Write a regression test that fails before the fix. Add an edge or negative case when the fix touches a boundary value, an error path, or input validation.
+4. **Apply the change:** Change only the confirmed files.
+5. **Verify:** Run the Fast gate for the affected package (Phase 4, with commands from `docs/NOTES.md`, `docs/TESTING_NOTES.md`, or the language-specific workflow file). Confirm the regression test now passes. For a Non-executable change, run the verification you named in step 2.
+6. **Self-review:** Check the diff against items 1, 2, and 5 of the Baseline Change Review Checklist in Phase 5.2.
+7. **Commit:** Stage only the files confirmed in step 2 plus their tests, and commit under Phase 4.6 rules. One Trivial change produces one commit.
+8. **Report:** Tell the user the commit hash, the verification commands, and their results.
+
+**Active plan on the same branch:** A Trivial change may land while a plan is `active`. Record its commit hash in that plan's Discovered Gotchas & Constraints as an out-of-plan commit. Phase 5 excludes that commit from the plan's review scope.
+
+**Escalation:** Stop and ask the user when the change stops meeting the Trivial Criteria. For example, the fix needs a second source file, exceeds 10 lines, changes an interface, or the test exposes a deeper defect. With the user's approval, continue as a Minor or Standard change from Phase 0.
+
+**Circuit breaker:** The Phase 4.5 limit applies. After 2 failed fix attempts, stop and ask the user.
+
 ---
 
 ## Plan Lifecycle
@@ -45,11 +85,12 @@ Each plan has exactly one state:
 - **active:** The agent or the user is currently working the plan.
 - **blocked:** The circuit breaker stopped the plan. It resumes only after the user provides guidance.
 - **paused:** The user set the plan aside to work on a different plan or branch. It resumes when the user selects it again.
-- **completed:** All execution tasks are `[x]` and all acceptance criteria pass. Phase 5 archives it.
-- **stale:** No task in the plan changed status in the last 14 days. Phase 0 asks the user to resume, pause, or discard it.
+- **completed:** All execution tasks are `[x]`, Phase 5 change review passes, and all acceptance criteria pass. Phase 6 archives it.
+- **stale:** The plan's Last Update is more than 14 days old. Phase 0 asks the user to resume, pause, or discard it.
 
 Each plan records this metadata directly below the Workflow Reference blockquote:
 - **Branch:** The Git branch the plan targets.
+- **Base Commit:** Short Git commit hash recorded at Phase 0 before the first edit (used as the diff base for Phase 5 Change Review).
 - **Owner:** The user or agent session driving the plan.
 - **Status:** One of the five plan states above.
 - **Risk Tier:** `normal`, or `high:<category>` naming the matched High-Risk Category.
@@ -73,9 +114,21 @@ Phase 4 selects one of three gates for each task:
 - **Final gate:** Complete workspace or project checks, plus explicit verification of every acceptance criterion.
 
 Phase 4 and the language-specific workflow files define which change types select each gate.
-Phase 5 always runs the Final gate before archiving a plan.
+Phase 6 always runs the Final gate before archiving a plan.
 
 If `docs/TESTING_NOTES.md` exists at the repository root, consult it during Phase 2 test planning and before any Final gate that includes e2e coverage. It documents how to run the project's existing end-to-end testing infrastructure; prefer those documented commands and suites over ad-hoc harnesses, and record e2e results in the plan's Final Verification section.
+
+### Gates and Test Tiers
+
+Projects often split tests into tiers by speed or required environment (for example, unit, integration, hardware-in-the-loop).
+When `docs/TESTING_NOTES.md` defines tiers, record in `docs/NOTES.md` which tiers each gate runs and which change types add a tier.
+Without such a record, apply these defaults:
+- **Fast gate:** Tiers that need no network, no privileges, no containers or VMs, and no hardware.
+- **Dependency gate:** The Fast gate tiers, plus every tier that exercises the changed integration point.
+- **Final gate:** Every tier the current environment can run.
+
+Ask the user before running a tier that needs real hardware, privileged access, or an external service.
+When a gate skips a tier, record the tier and the reason in the Execution Log's Verification field (or in Final Verification for the Final gate).
 
 ---
 
@@ -87,11 +140,13 @@ If `docs/TESTING_NOTES.md` exists at the repository root, consult it during Phas
 
 ## Phase 0 — Preflight and Context Recovery
 
-Before starting any new work, run these checks in order:
+A Trivial change skips Phases 0–6 and follows the Trivial Path (see Change Tiers).
+
+Before starting any other new work, run these checks in order:
 
 1. **Repository check:** Confirm the current directory is inside a Git repository. Stop and ask the user if it is not.
-2. **Branch check:** Record the current branch name in the plan's Branch field.
-3. **Worktree check:** Run `git status --porcelain`. If it reports changes, record each changed file in the Discovered Gotchas & Constraints section as a pre-existing change before making any edit. Never attribute a pre-existing change to a new task, and never stage a pre-existing change as part of a task commit.
+2. **Branch and base commit check:** Note the current branch name and `git rev-parse --short HEAD`. A resumed plan keeps its recorded values. A new plan copies these values into its Branch and Base Commit fields when Phase 2 creates the plan file. Make no edit before Phase 2 records the Base Commit.
+3. **Worktree check:** Run `git status --porcelain`. If it reports changes, note each changed file as a pre-existing change before making any edit. Record the list in the plan's Discovered Gotchas & Constraints section (a new plan records it when Phase 2 creates the plan file). Never attribute a pre-existing change to a new task, and never stage a pre-existing change as part of a task commit.
 4. **Plan check:** List the `project/` directory for `PLAN_*.md` files, then apply the first matching rule:
    - A plan with Status `active` and a Branch matching the current branch: resume it from its last incomplete task.
    - A plan with a Branch that does not match the current branch: leave it untouched. It never blocks work on the current branch.
@@ -99,7 +154,8 @@ Before starting any new work, run these checks in order:
    - A plan with Status `paused`: ask the user whether to resume it or start a new plan.
    - A plan with a Last Update more than 14 days old: set its Status to `stale` and ask the user to resume, pause, or discard it.
    - No matching plan exists: proceed to Phase 1 to start a new plan.
-5. **Baseline check:** When the new or resumed work touches executable code, run the project's test suite once before the first edit. Record any failure present before the first edit in the plan's Discovered Gotchas & Constraints as a Baseline failure. A Baseline failure never counts against the circuit-breaker limit in Phase 4.5.
+5. **Document check:** Run `python3 agentic/scripts/agentic-lint.py check --only plans`. Fix plan metadata errors before resuming a plan. Treat a second `active` plan on the branch as a blocking issue for the user.
+6. **Baseline check:** When the new or resumed work touches executable code, run the Fast gate test set once before the first edit. `docs/TESTING_NOTES.md` or `docs/NOTES.md` define that set when present; otherwise use the language-specific workflow file. Record any failure present before the first edit in the plan's Discovered Gotchas & Constraints as a Baseline failure. A Baseline failure never counts against the circuit-breaker limit in Phase 4.5.
 
 Do not create a new plan on a branch that already has a plan with Status `active`.
 
@@ -109,11 +165,12 @@ Do not create a new plan on a branch that already has a plan with Status `active
 
 Before writing any code, the agent must:
 
+- **Check proposal validation freshness (when implementing a proposal).** Run `python3 agentic/scripts/agentic-lint.py check --only validation`. It compares the proposal's Validation Record (see [VALIDATE.md](VALIDATE.md) 5.3) with the current proposal text and with commits that changed the files the proposal references. If the proposal has no validation record, or if newer commits changed the proposal or affected files since validation, warn the user that validation may be stale and ask whether to re-run [VALIDATE.md](VALIDATE.md) before creating `project/PLAN_<name>.md`.
 - **Classify risk.** Check the request against the High-Risk Categories in Change Tiers. Record the matched category, or `normal` if none matches.
 - **Identify blocking ambiguities.** A blocking ambiguity is a requirement gap that changes the feature's scope, acceptance criteria, or public interface depending on its answer.
 - **Identify safe assumptions.** A safe assumption is a reasonable default that changes neither scope, acceptance criteria, nor public interface. Record it in the plan instead of asking the user.
 - **Identify discoverable questions.** A discoverable question has an answer available in the codebase, existing documentation, or version control history. Answer it through exploration instead of asking the user.
-- **Consult language notes.** Review `agentic/<lang>/notes/` (if present) for durable conventions, toolchain gotchas, and patterns relevant to the request.
+- **Consult project and language notes.** Read `docs/NOTES.md` (if present) for project-specific engineering constraints, and review `agentic/lang/<lang>/notes/` (if present) for durable language conventions, toolchain gotchas, and patterns relevant to the request.
 - **Identify design issues** — potential architectural concerns, performance implications, security risks, or maintainability problems.
 - **Propose improvements** — suggest better alternatives, simpler approaches, or critical consequences the user may not have considered.
 - **Ask the user** to resolve every blocking ambiguity and to choose between proposed options.
@@ -130,23 +187,9 @@ Create a single plan and tracking file in the `project/` directory at the reposi
 
 - **Naming convention:** `PLAN_<short_readable_name>.md`
   - Example: `PLAN_analytics_integration.md`
-- **Workflow Reference:** The file MUST start with a blockquote linking back to this document:
-  `> **Note:** This plan is executed according to the strict workflow rules defined in [WORKFLOW.md](agentic/WORKFLOW.md).`
-- **Link base:** Write relative links in plan files with the repository root as the base.
-- **Plan metadata:** Directly below the Workflow Reference blockquote, record the Plan Lifecycle metadata: Branch, Owner, Status, Risk Tier, Verification Tier, and Last Update.
-- A **Standard change** plan file must contain the following sections:
-  1. **Feature Summary:** One-paragraph description of what is being built.
-  2. **Scope:** What is included and explicitly excluded. 
-  3. **Architecture & Technical Blueprint:** High-level architectural decisions, data structures, type signatures, and module boundaries. Must provide enough detail for a fresh AI session to understand the overall design without prior chat context. 
-  4. **Testing Strategy:** Required test coverage (Happy path, Edge cases, Failure modes, Property/Snapshot tests if applicable). If `docs/TESTING_NOTES.md` exists at the repository root, read it and plan end-to-end coverage on the existing e2e infrastructure it documents (runner scripts, suites, topology, timing expectations); reference the specific e2e test files or suites the plan extends or adds. 
-  5. **Execution Tasks:** Ordered list of tasks with detailed specifications and tracking logs (see Phase 3). 
-  6. **Dependencies:** Packages, modules, or external systems affected. 
-  7. **Acceptance Criteria:** How to know the feature is complete (including passing test criteria). 
-  8. **Discovered Gotchas & Constraints:** A running log of unexpected build/toolchain constraints, architectural rules, or unwritten project conventions discovered during execution.
-- A **Minor change** plan file contains only:
-  1. **Feature Summary:** One-paragraph description of what is being built, including the plan metadata.
-  2. **Execution Tasks:** The task list from Phase 3. State the Triad Test Plan inside each task's Technical Details & Contracts field instead of writing a separate Testing Strategy section.
-  A Minor change plan omits the standalone Architecture & Technical Blueprint, Testing Strategy, Dependencies, Acceptance Criteria, and Discovered Gotchas & Constraints sections. It never omits the Triad Test Plan itself.
+- **Template:** Copy [templates/plan.md](templates/plan.md). It holds the Workflow Reference blockquote, the Plan Lifecycle metadata, every section, and the task format. Write relative links with the repository root as the base.
+- A **Standard change** plan keeps all 8 sections of the template.
+- A **Minor change** plan keeps only Feature Summary and Execution Tasks. It states the Triad Test Plan inside each task's Specification instead of a separate Testing Strategy section, and it never omits the Triad Test Plan itself.
 - A High-Risk Category always uses the Standard change plan sections, regardless of file count or line count.
 - Keep plans compact enough to survive context resets. Split a plan that exceeds roughly ten tasks into multiple plans, one per independently committable unit.
 
@@ -169,22 +212,7 @@ Write the tests from the Triad Test Plan before writing the implementation code.
 
 To ensure resilience against context window resets ("fresh context problem"), every task MUST be split into a Specification (defined during Phase 2) and an Execution Log (filled during Phases 3–4).
 
-Each item in the "Execution Tasks" section must use this format:
-
-```markdown
-- [ ] **Task <N>: <Short description>**
-  - **Specification (Defined in Phase 2):**
-    - **Goal:** Clear definition of what needs to be accomplished and why.
-    - **Files to touch:** List of files created or modified.
-    - **Technical Details & Contracts:** Data structures, API signatures, and core algorithms.
-    - **Triad Test Plan:** Specific happy path, edge case, and negative test scenarios to write.
-  - **Execution Log (Updated in Phases 3-4):**
-    - **Status:** `pending` | `in_progress` | `completed` | `blocked` | `skipped`
-    - **Date:** ISO 8601 timestamp of completion.
-    - **Changes & Decisions:** Key technical decisions, trade-offs, and deviations from specification.
-    - **Exposed APIs & Artifacts:** New public types, functions, modules, or interfaces added (serves as reference for subsequent tasks in fresh context).
-    - **Verification:** Test and lint results.
-```
+Each item in the Execution Tasks section uses the task format in [templates/plan.md](templates/plan.md).
 
 When a task is completed, change `[ ]` to `[x]`, update the status, and document the changes. Record decisions, artifact names, and verification outcomes in the Execution Log — not full diffs or raw test output.
 
@@ -224,13 +252,24 @@ The exact commands for formatting, tests, and lint are language-specific. Read t
 
 | Language | Language-Specific Workflow File |
 | :--- | :--- |
-| Rust | [rust/RUST_WORKFLOW.md](rust/RUST_WORKFLOW.md) |
-| Go | [go/GO_WORKFLOW.md](go/GO_WORKFLOW.md) |
-| Python | [python/PYTHON_WORKFLOW.md](python/PYTHON_WORKFLOW.md) |
-| F# | [fs/FS_WORKFLOW.md](fs/FS_WORKFLOW.md) |
-| Bash | [bash/BASH_WORKFLOW.md](bash/BASH_WORKFLOW.md) |
+| Rust | [lang/rust/RUST_WORKFLOW.md](lang/rust/RUST_WORKFLOW.md) |
+| Go | [lang/go/GO_WORKFLOW.md](lang/go/GO_WORKFLOW.md) |
+| Python | [lang/python/PYTHON_WORKFLOW.md](lang/python/PYTHON_WORKFLOW.md) |
+| F# | [lang/fs/FS_WORKFLOW.md](lang/fs/FS_WORKFLOW.md) |
+| Bash | [lang/bash/BASH_WORKFLOW.md](lang/bash/BASH_WORKFLOW.md) |
 
 If the project's language has no dedicated workflow file, ask the user for the exact format, test, lint, and dependency-check commands before proceeding with Phase 4.
+
+The language-specific commands are defaults. When `docs/NOTES.md` or `docs/TESTING_NOTES.md` defines a command for a gate, that command takes precedence.
+
+### Multi-Language Tasks
+
+A task may change files in more than one language (for example, a Python controller and the shell script it invokes).
+- Select one gate for the whole task: the highest gate that any affected language's 4.0 mapping requires.
+- A change on a boundary between languages (one language invokes, generates, or parses the output of the other) counts as a shared interface. It selects at least the Dependency gate.
+- Run steps 4.1–4.4 with each affected language's commands, each on that language's files.
+- The Final gate runs the final project check of every language the project contains.
+Record each language's commands and results in the Execution Log's Verification field.
 
 ### 4.0 Select the Verification Gate
 
@@ -302,30 +341,98 @@ Continue to the next Task in the plan.
 
 ---
 
-## Phase 5 — Finalize and Archive Plan
+## Phase 5 — Review Changes and Shortened Fix-Validation Cycle
 
-Once all execution tasks are marked as completed `[x]` and all acceptance criteria are met, the plan is considered finished.
+After all execution tasks are marked `[x]` (or explicitly `skipped` by the user), review the full plan diff before finalizing.
+This phase catches integration bugs, missed edge cases, scope drift, and architectural regressions that per-task verification does not catch.
+
+### 5.1 Prepare the Review Scope
+
+Inspect the complete diff and commit history produced by this plan against the `Base Commit` recorded in Phase 0:
+```bash
+git log --oneline <base_commit>..HEAD
+git diff --stat <base_commit>..HEAD
+git diff <base_commit>..HEAD
+```
+Exclude every out-of-plan Trivial commit listed in Discovered Gotchas & Constraints from the review scope. Review those commits only where they overlap a file the plan changed.
+
+### 5.2 Conduct Change Review
+
+Select the review depth based on the Change Tier and available language review guides:
+- **Standard change plans and all High-Risk Category plans:**
+  - If `agentic/lang/<lang>/REVIEW.md` exists for the modified language, execute that multi-pass role-based review workflow against `<base_commit>..HEAD`.
+  - If the diff spans several languages, create one combined review plan. Route each file by its own language's `REVIEW.md`, and review files in a language without a `REVIEW.md` with the Baseline Change Review Checklist.
+  - For a large diff, propose the parallel role-agent mode in [REVIEW_AGENTS.md](REVIEW_AGENTS.md). Use it only with the user's approval.
+  - Otherwise, review `<base_commit>..HEAD` using the Baseline Change Review Checklist below.
+- **Minor change plans** (`normal` risk, single file, at most 50 lines):
+  - Review `<base_commit>..HEAD` directly using the Baseline Change Review Checklist below.
+
+#### Baseline Change Review Checklist
+1. **Scope and contract compliance:** Confirm every changed file matches the plan's Scope, linked Proposal (if any), and Acceptance Criteria with no unintended edits.
+2. **Correctness and edge cases:** Check boundary inputs, error paths, state transitions, and resource cleanup across modified code.
+3. **Concurrency, security, and trust boundaries:** Check locking, shared state, input validation, error leaks, and secret handling.
+4. **API and boundary impact:** Verify public signatures, config schemas, and module boundaries stay consistent with callers.
+5. **Test adequacy:** Confirm Triad tests verify real behavior and failure modes without weakening or deleting existing tests.
+
+Classify every finding:
+- **`CRITICAL`:** Correctness bug, safety or security hazard, broken contract, or unmet acceptance criterion. Blocks Phase 6 archival.
+- **`WARNING`:** Non-trivial risk, missing edge-case coverage, or maintainability flaw. Fix unless the user explicitly accepts it as a residual risk.
+- **`NITPICK`:** Optional minor improvement. Does not block Phase 6.
+
+Record the review verdict (`APPROVE`, `NEEDS_CHANGES`, or `BLOCK`) and findings list in a **Change Review** section at the end of the plan file.
+If the verdict is `APPROVE` (zero `CRITICAL` findings and no unresolved actionable `WARNING` findings), proceed directly to Phase 6.
+
+### 5.3 Shortened Fix-Validation Cycle
+
+When Phase 5 reports `CRITICAL` findings, actionable `WARNING` findings, or user-requested post-review fixes, run this shortened cycle instead of creating a new plan or repeating Phases 0–2:
+
+1. **Scope check:** Confirm each fix stays inside the plan's existing Scope and Acceptance Criteria. If a finding exposes an architectural flaw or requires changing Scope or Acceptance Criteria, stop and ask the user (amend the plan with user approval or open a new proposal under [PROPOSAL.md](PROPOSAL.md)).
+2. **Record pre-fix commit:** Record `git rev-parse --short HEAD` as `<pre_fix_commit>`.
+3. **Apply fix and regression tests:** Fix the reported findings. Add or tighten automated tests covering each `CRITICAL` or `WARNING` finding whenever executable code changes.
+4. **Targeted verification (shortened gate):**
+   - Run the **Fast gate** (formatter, linter, affected-package tests) for fixes confined to one package with no High-Risk Category impact.
+   - Run the **Dependency gate** for fixes touching a shared API, manifest, dependency, cross-package file, or High-Risk Category.
+   - Skip unrelated workspace-wide or slow end-to-end suites during intermediate fix iterations unless the fix touches code those suites exercise.
+   - Classify any failure using Phase 4.5 rules; the Phase 4.5 Implementation failure circuit breaker still applies.
+5. **Scoped re-review (shortened fix validation):**
+   - Inspect only the fix diff (`git diff <pre_fix_commit>..HEAD`) plus direct callers and boundaries touched by the fix.
+   - Confirm each targeted finding is resolved and introduced no new regression.
+   - Do not re-run a full multi-pass review over untouched code.
+6. **Commit and log:** Stage only files modified by the fix under Phase 4.6 rules, commit atomically (`Fix review findings: <short summary>`), and append the iteration record (findings resolved, gate executed, scoped re-review outcome, commit hash) to the plan's **Change Review** section.
+
+**REVIEW-FIX CIRCUIT BREAKER:** Allow at most **2 consecutive review-fix iterations** in Phase 5. If `CRITICAL` findings remain after 2 iterations, set the plan's Status to `blocked`, document the unresolved findings and evidence in Discovered Gotchas & Constraints, and ask the user for guidance.
+
+Once no `CRITICAL` findings remain and every `WARNING` is either resolved or explicitly accepted by the user as residual risk, update the review verdict to `APPROVE` and proceed to Phase 6.
+
+---
+
+## Phase 6 — Finalize and Archive Plan
+
+Once all execution tasks are `[x]`, Phase 5 Change Review reaches `APPROVE`, and all acceptance criteria are met, the plan is ready to archive.
 
 Before archiving:
-1. Run the Final gate on the entire workspace or project, not only the affected packages.
+1. Run the Final gate on the entire workspace or project at the final `HEAD` (always re-run after any Phase 5 fix commit).
 2. Verify every acceptance criterion explicitly.
 3. Record final completion evidence in a new **Final Verification** section at the end of the plan file:
    - **Commands run** and their exit status.
-   - **Commit IDs** for every task commit.
+   - **Change Review verdict** and summary of any Phase 5 fix iterations.
+   - **Commit IDs** for every task commit and Phase 5 fix commit.
    - **Acceptance-criterion results:** one line per criterion in the Acceptance Criteria section.
-   - **Residual risks:** known limitations or follow-up work the plan does not cover.
+   - **Residual risks:** known limitations, user-accepted `WARNING` items, or follow-up work the plan does not cover.
 4. Set the plan's Status to `completed`.
-5. **Finalize the associated proposal (if any):** When the plan's Feature Summary references a proposal in `docs/proposals/` (see `agentic/ARCHITECT.md`), the proposal is implemented. Update its Status to `implemented`, set its `Implemented` field to the current ISO 8601 date, and move it to `docs/proposals/done/` with a `<yymmdd>_` filename prefix (the implementation date in `YYMMDD` format, so the directory sorts by finalization date):
+5. **Finalize the associated proposal (if any):** When the plan's Feature Summary references a proposal in `docs/proposals/` (see `agentic/PROPOSAL.md`), the proposal is implemented. Update its Status to `implemented`, set its `Implemented` field to the current ISO 8601 date, and move it to `docs/proposals/done/` with a `<yymmdd>_` filename prefix (the implementation date in `YYMMDD` format, so the directory sorts by finalization date):
 ```bash
 git mv docs/proposals/<name>.md docs/proposals/done/<yymmdd>_<name>.md
 git commit -m "Mark architecture proposal implemented: <name>"
 ```
-   Also check the documentation before you commit the move. Documents in `docs/` and README files must not link to the proposal. State the facts that readers need in the documents, and cite the implementing commits by hash (see [STYLE.md](STYLE.md), References in Documentation). Find leftover links with:
+   If `docs/NOTES.md` excludes `docs/proposals/done/` from Git (see Archive Policy in [PROPOSAL.md](PROPOSAL.md)), move the file with `mv` instead and remove it from the index with `git rm --cached docs/proposals/<name>.md` before you commit.
+   Before you commit the move, remove documentation links to the proposal (see [STYLE.md](STYLE.md), References in Documentation). Find them with:
 ```bash
-grep -rn "proposals/" docs README.md qa --include=*.md | grep -v "^docs/proposals/"
+python3 agentic/scripts/agentic-lint.py check --only doc-links,proposals
 ```
+6. **Sync source sketch roadmap (if applicable):** If the plan implemented a slice from `docs/SKETCH.md` or `docs/sketches/<name>.md`, mark that roadmap entry `implemented` with the short implementing commit hashes per [SKETCH.md](SKETCH.md) Phase 4.2 (never link to `docs/proposals/`).
 
-If the Final gate or any acceptance criterion fails, do not archive the plan. Classify the failure as in Phase 4.5. For an Implementation failure, append a remediation task to the Execution Tasks section and resume at Phase 3 for that task; the circuit breaker applies to remediation tasks the same as to any other task. For any other failure class, ask the user for the next action.
+If the Final gate or any acceptance criterion fails, do not archive the plan. Classify the failure as in Phase 4.5. For an Implementation failure, resolve it through the Phase 5.3 shortened fix-validation cycle when the fix stays localized, or append a remediation task to Execution Tasks and resume at Phase 3 when broader work is required; the circuit breaker applies in both cases. For any other failure class, ask the user for the next action.
 
 Rename the plan file: Change the prefix from `PLAN_` to `DONE_` to archive it:
 ```bash
@@ -341,7 +448,7 @@ Feature Request
       │
       ▼
 ┌─────────────────────────────────────────┐
-│ Phase 0: Preflight & Context Recovery   │  ← Resume, pause, or start fresh
+│ Phase 0: Preflight & Context Recovery   │  ← Record Base Commit; resume, pause, or start fresh
 └────────────────────┬────────────────────┘
                      ▼
 ┌─────────────────────────────────────────┐
@@ -361,25 +468,16 @@ Feature Request
 │          (Circuit Breaker: 2 attempts)  │
 └────────────────────┬────────────────────┘
                      ▼
+┌─────────────────────────────────────────┐ ◄──────────┐
+│ Phase 5: Review Changes (Full Plan Diff)│            │ Shortened fix-validation
+│          & Fix-Validation Loop          │ ───────────┘ loop (max 2 iterations)
+└────────────────────┬────────────────────┘
+                     ▼
 ┌─────────────────────────────────────────┐
-│ Phase 5: Finalize & Archive Plan        │  ← Rename to DONE_<name>.md; move proposal
-└─────────────────────────────────────────┘    to docs/proposals/done/
+│ Phase 6: Finalize & Archive Plan        │  ← Final gate on HEAD; DONE_<name>.md;
+└─────────────────────────────────────────┘    move proposal to docs/proposals/done/
 ```
 
 ---
 
-## Directory Structure
-
-```text
-project-root/
-├── agentic/
-│   ├── WORKFLOW.md                       ← this file
-│   ├── STYLE.md                          ← writing style standard
-│   └── <language>/                       ← language-specific workflow and review files; the Phase 4 table is the registry
-├── project/
-│   ├── PLAN_new_feature.md               ← active feature plan
-│   └── DONE_some_changes.md              ← completed, archived plan
-└── ...
-```
-
-> **Note:** The `agentic/` directory most likely has its own nested Git repository. It is therefore **not tracked by the project's Git index**. Do not expect `git status` or `git diff` at the project root to report changes inside `agentic/`. Run Git commands inside `agentic/` itself when working on workflow or style files.
+> **Note:** `agentic/` usually is a separate nested Git repository that the project does not track. Run Git commands inside `agentic/` when you change workflow files. See [README.md](README.md) for the directory layout.

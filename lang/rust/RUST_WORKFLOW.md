@@ -55,7 +55,7 @@ cargo clippy --version
 Treat a mismatch between the recorded toolchain and the toolchain installed for verification as an Environment failure, not an Implementation failure.
 
 ## 4.6 Final Workspace Check
-Before Phase 5 archives the plan, run the complete workspace check regardless of which crates the plan touched:
+Before Phase 6 archives the plan, run the complete workspace check regardless of which crates the plan touched:
 ```bash
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings

@@ -15,10 +15,10 @@ Technical nomenclature (crate names, type names, function names, tool names) is 
 ## References in Documentation
 
 These rules apply to documents in `docs/` and to README files.
-They do not apply to proposals and plans. A plan must reference its proposal (see [ARCHITECT.md](ARCHITECT.md)).
+They do not apply to proposals and plans. A plan must reference its proposal (see [PROPOSAL.md](PROPOSAL.md)).
 
 - Do not link to a proposal from documentation. This covers `docs/proposals/` and `docs/proposals/done/`.
-- A proposal is temporary. Git ignores `docs/proposals/done/`, so a link to an implemented proposal breaks.
+- A proposal is temporary. Implementation moves it to `docs/proposals/done/` with a new file name, so a link to it breaks. A project may also exclude `docs/proposals/done/` from Git (see [PROPOSAL.md](PROPOSAL.md), Archive Policy).
 - Write the information that the reader needs from a proposal in the document itself.
 - Do not write "see the proposal" in place of an explanation.
 - Refer to the commit that implemented the logic. Write the short hash in code format, for example `4603513`.

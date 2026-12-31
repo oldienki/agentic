@@ -20,6 +20,7 @@ Activate or create the project's virtual environment before running any check. T
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ```
+Skip the editable install when the project has no `pyproject.toml`, `setup.cfg`, or `setup.py` (for example, a stdlib-only script collection). Run the checks with the interpreter that `docs/NOTES.md` or `docs/TESTING_NOTES.md` names, or with the system `python3`.
 
 ## 4.3 Run Tests
 Under the Fast gate, run tests for the **affected package** only:
@@ -39,7 +40,7 @@ mypy <package_path>
 ```
 
 ## 4.5 Run Packaging and Dependency Check
-Under the Dependency gate, verify the package still builds and its dependency metadata resolves:
+Under the Dependency gate, verify the package still builds and its dependency metadata resolves. Skip this step when the project is not a package (no `pyproject.toml`, `setup.cfg`, or `setup.py`), and record the skip in the Verification field:
 ```bash
 python -m build --sdist --wheel
 pip check
@@ -52,7 +53,7 @@ mypy .
 ```
 
 ## 4.7 Final Project Check
-Before Phase 5 archives the plan, run the complete project check regardless of which packages the plan touched:
+Before Phase 6 archives the plan, run the complete project check regardless of which packages the plan touched:
 ```bash
 ruff format --check .
 ruff check .

@@ -57,7 +57,7 @@ dotnet fantomas --version
 Treat a mismatch between the recorded toolchain (including `global.json`) and the toolchain installed for verification as an Environment failure, not an Implementation failure.
 
 ## 4.6 Final Project Check
-Before Phase 5 archives the plan, run the complete project check regardless of which projects the plan touched:
+Before Phase 6 archives the plan, run the complete project check regardless of which projects the plan touched:
 ```bash
 dotnet fantomas --check .
 dotnet build --warnaserror

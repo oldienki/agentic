@@ -57,7 +57,7 @@ go build ./...
 ```
 
 ## 4.6 Final Test and Build Check
-Before Phase 5 archives the plan, run the complete module check regardless of which packages the plan touched:
+Before Phase 6 archives the plan, run the complete module check regardless of which packages the plan touched:
 ```bash
 gofmt -l .
 go vet ./...

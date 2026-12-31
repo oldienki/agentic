@@ -9,7 +9,8 @@ Validation never modifies code. It produces findings and, when the user agrees, 
 ## When Validation Runs
 
 - The user explicitly asks to validate a proposal.
-- A proposal is about to transition into implementation planning (`project/PLAN_<name>.md`) and the user requests a final check.
+- A proposal is about to transition into implementation planning (`project/PLAN_<name>.md`) and has no validation record yet.
+- A proposal is about to enter implementation planning, and commits modified the proposal or affected codebase files after its last recorded validation commit.
 - A proposal has been significantly amended and previously validated findings may be stale.
 
 ---
@@ -27,7 +28,8 @@ Read the entire proposal document, including diagrams and front matter.
 Read the materials the proposal claims as its context:
 - `docs/ARCHITECTURE.md` (if present).
 - `docs/TESTING_NOTES.md` (if present).
-- The language-specific architecture guide `agentic/<lang>/<LANG>_ARCHITECT.md` and `agentic/<lang>/notes/`.
+- `docs/NOTES.md` (if present).
+- The language-specific architecture guide `agentic/lang/<lang>/<LANG>_ARCHITECT.md` and `agentic/lang/<lang>/notes/`.
 - Other active proposals in `docs/proposals/`.
 - The source files, modules, and interfaces the proposal touches.
 
@@ -68,7 +70,7 @@ Check the proposal against itself and against its surroundings:
 
 ### 3.3 Conflicts with project constraints
 
-- Check the proposal against the Baseline Project Constraints and Architecture preferences in `agentic/AGENTS.md` (compile-time invariants, boundary isolation, testing requirements).
+- Check the proposal against the Non-Negotiable Rules in `agentic/AGENTS.md` (compile-time invariants, explicit module boundaries, testing requirements) and against the project rules in `docs/NOTES.md` (if present).
 - Check consistency with `docs/ARCHITECTURE.md`: if the proposal silently contradicts the documented architecture without stating it as a deliberate change, flag it.
 
 ---
@@ -94,7 +96,7 @@ Actively look for failure modes the proposal does not discuss:
 
 ### 4.3 Assess Implementer Risk
 
-Given the guidance requirements of `agentic/ARCHITECT.md`, check whether a implementer without the author's context could go wrong:
+Given the guidance requirements of `agentic/PROPOSAL.md`, check whether an implementer without the author's context could go wrong:
 - Steps where a wrong-but-plausible interpretation exists.
 - Missing prerequisites or references for non-obvious techniques.
 - Ambiguous acceptance criteria that two reasonable implementers would judge differently.
@@ -115,15 +117,27 @@ Order findings by severity. If there are no findings, state that the proposal va
 
 ### 5.2 Amend the Proposal
 
-If the user asks to resolve findings, amend the proposal file in place per the amendment rules in `agentic/ARCHITECT.md`.
+If the user asks to resolve findings, amend the proposal file in place per the amendment rules in `agentic/PROPOSAL.md`.
 Present each amendment for user confirmation when it changes scope, trade-offs, or key decisions; apply purely factual corrections directly.
 
 ### 5.3 Record Validation
 
-After validation completes, record the outcome in the proposal's Open Questions section or as a dated validation note at the end of the document:
-- Date of validation.
-- Findings count by severity.
-- Which findings were resolved and which remain open (as `blocking` or `non-blocking` open questions).
+After validation completes and approved amendments are applied, record the outcome in a `## Validation Record` section at the end of the proposal.
+Replace the section on re-validation. Do not keep older records.
+
+```markdown
+## Validation Record
+
+- **Validated:** <YYYY-MM-DD> @ `<short_hash>` (body `sha256:<fingerprint>`)
+- **Findings:** <N> critical, <N> warning, <N> note — <resolved / open summary>
+  - `critical` (#1): <what was found and how the proposal was amended>
+```
+
+- `<short_hash>` is `git rev-parse --short HEAD` when validation ran. It marks the codebase state the proposal was checked against.
+- `<fingerprint>` identifies the validated proposal text. Compute it after the last amendment with `python3 agentic/scripts/agentic-lint.py fingerprint docs/proposals/<name>.md`. The fingerprint ignores the Validation Record section itself.
+- Move findings that remain open into Open Questions, marked `blocking` or `non-blocking`.
+
+`agentic-lint.py check` reads this record. It reports a stale validation when the proposal text no longer matches the fingerprint, or when commits after `<short_hash>` changed files the proposal references.
 
 ---
 
@@ -168,4 +182,4 @@ The agent's work is complete when all items are checked:
 - [ ] Hidden pitfalls (concurrency, migration, partial failure, silent breakage, test gaps) were actively searched for.
 - [ ] Findings were presented to the user with severity, evidence, and suggested resolutions.
 - [ ] Approved amendments were applied to the proposal file in place.
-- [ ] The validation outcome was recorded in the proposal.
+- [ ] The validation outcome (including date and validated commit hash) was recorded in the proposal.

@@ -1,70 +1,61 @@
-## Master AI Router & Operating Guidelines
+# AGENTS.md — Master AI Router & Operating Guidelines
 
-### Core Operating Principle
-You are an intelligent engineering agent working on this codebase. You MUST NOT execute tasks haphazardly.
-Before starting any work, identify the intent of the user request and read the dedicated workflow document in the agentic/ folder.
+Symlink (`ln -s agentic/AGENTS.md AGENTS.md`) or copy this file into the project root. Store project-specific engineering rules and overrides in `docs/NOTES.md`.
 
-### Context Recovery
-Before starting any new task, check `project/` for existing `PLAN_*.md` files that may be in progress. If found, resume from the last incomplete task rather than starting over. Completed plans are archived as `DONE_*.md`.
+## Operating Principle & Context Recovery
 
-### Routing Table
+- Identify the user's intent, read `docs/NOTES.md` (if present), then read and follow the assigned workflow in `agentic/`. Do not act haphazardly or skip phases.
+- Before starting implementation, check `project/PLAN_*.md`: resume an `active` plan on the current branch rather than starting over. Only one `active` plan may exist per branch (`DONE_*.md` = archived).
 
-| User Intent / Command | Required Action | Workflow File to Read |
+## Development Process (`agentic/PROCESS.md`)
+
+Default lifecycle: **Sketch** (`SKETCH.md`) → **Proposal** (`PROPOSAL.md`) → **Validation** (`VALIDATE.md`) → **Implementation, Review & Finalization** (`WORKFLOW.md`, Phases 0–6, including Phase 5 Change Review and shortened fix-validation cycle) → sync `docs/ARCHITECTURE.md` and sketch roadmap.
+
+- A sketch is optional for small changes or when the user explicitly starts at `PROPOSAL.md`.
+- A Trivial change (`WORKFLOW.md` Change Tiers: non-executable edit, or a fix of at most 10 lines in one source file plus its test) needs no proposal and no plan. Discuss it and get explicit user confirmation before the first edit, then follow the `WORKFLOW.md` Trivial Path.
+- Multiple active sketches and proposals may coexist; only one `active` plan may exist per branch.
+- Before generating `project/PLAN_<name>.md` from a proposal, check whether commits changed the proposal or affected files since its recorded validation commit; re-validate via `VALIDATE.md` if stale. `python3 agentic/scripts/agentic-lint.py check` reports stale validations, malformed plans and proposals, and documentation links to proposals.
+
+## Routing & Skills
+
+| User Intent | Workflow / Guide | Skill (`agentic/skills/`) |
 | :--- | :--- | :--- |
-| Feature Implementation / Bug Fix / Refactoring / Code Generation | Read and execute the Planning & Execution Workflow | `agentic/WORKFLOW.md` |
-| Code Review / PR Audit / Diff Inspection | Read and execute the Multi-Pass Role-Based Review Workflow | `agentic/{{lang}}/REVIEW.md` |
-| Architecture Extraction / Reverse Engineering / System Map | Read and execute the Architecture Extraction Guide | `agentic/REVERSE.md` |
-| Closed-Source Binary / SDK Library Investigation (Ghidra MCP) | Read and execute the Ghidra Binary Investigation Guide | `agentic/GHIDRA.md` |
-| Technical Presentation Authoring / Building | Read and execute the Technical Presentation Authoring & Build Guide | `agentic/PRESENTATION.md` |
-| Technical Audio / Slide-Video Deep Dive (Local TTS) | Read and execute the Local Technical Audio & Slide-Video Deep Dive Workflow | `agentic/DEEPDIVE.md` |
-| Architecture Change Proposal | Read and execute the Architecture Change Proposal Workflow | `agentic/ARCHITECT.md` |
-| Proposal Validation / Verify Proposal Against Codebase | Read and execute the Proposal Validation Workflow | `agentic/VALIDATE.md` |
-| Documentation / Explanation / Questions about existing code | Answer directly using codebase exploration tools. Do NOT invoke a workflow. | N/A |
+| End-to-End Development Process | `agentic/PROCESS.md` | — |
+| Idea / Broad Vision / Design Sketch | `agentic/SKETCH.md` | `agentic/skills/sketch/SKILL.md` (`sketch`) |
+| Architecture Change Proposal | `agentic/PROPOSAL.md` | `agentic/skills/proposal/SKILL.md` (`proposal`) |
+| Proposal Validation / Pre-Plan Check | `agentic/VALIDATE.md` | `agentic/skills/validate/SKILL.md` (`validate`) |
+| Feature Implementation / Bug Fix / Refactoring | `agentic/WORKFLOW.md` | `agentic/skills/implement/SKILL.md` (`implement`) |
+| Code Review / PR Audit / Diff Inspection | `agentic/lang/<lang>/REVIEW.md` (`rust`, `fs`, `python`, `bash`; optional parallel role agents: `agentic/REVIEW_AGENTS.md`) or `WORKFLOW.md` Phase 5.2 | `agentic/skills/review/SKILL.md` (`review`) |
+| Architecture Extraction / System Map | `agentic/REARCHITECT.md` | `agentic/skills/re-architect/SKILL.md` (`re-architect`; optional `ghidra`) |
+| Human-Facing Documentation / Technical Article | `agentic/ARTICLE.md` | `agentic/skills/article/SKILL.md` (`article`) |
+| Version / Revision History | `agentic/REVISION.md` | — |
+| Upstream Dependency Feature Request / Bug Report | `agentic/REQUEST.md` | — |
+| Technical Presentations (Markdown + Mermaid → PDF/HTML/PPTX) | `agentic/PRESENTATION.md` | `agentic/skills/presentation/SKILL.md` (`presentation`) |
+| Technical Audio & Slide-Video Deep Dives (Local ONNX TTS) | `agentic/DEEPDIVE.md` | `agentic/skills/deepdive/SKILL.md` (`deepdive`) |
+| Closed-Source Binary / SDK Reverse Engineering (Ghidra MCP) | `agentic/GHIDRA.md` | `agentic/skills/ghidra/SKILL.md` (`ghidra`) |
+| Direct Q&A / Explanation of Existing Code | Answer directly via codebase exploration. Do not invoke a workflow. | — |
 
-When a workflow is assigned, follow its phases strictly. Do NOT skip phases even for "small" changes.
+Language workflows for `WORKFLOW.md` Phase 4: `rust`, `go`, `python`, `fs`, `bash` (`agentic/lang/<lang>/<LANG>_WORKFLOW.md`). Link skills into local clients with `just -f agentic/Justfile link-skills`.
 
----
+## Project Documents
 
-## Baseline Project Constraints
+| Document / Area | Audience & Style | Purpose & Owning Guide |
+| :--- | :--- | :--- |
+| `docs/ARCHITECTURE.md` | AI (`agentic/STYLE.md`) | Overall current system architecture, flows, invariants, debt (`agentic/REARCHITECT.md`). |
+| `docs/TESTING_NOTES.md` | AI (`agentic/STYLE.md`) | Full project testing guide for agents (tiers, runners, commands, timing) + links to additional testing docs. |
+| `docs/NOTES.md` | AI (`agentic/STYLE.md`) | Project-specific engineering notes, domain quirks, toolchain constraints, and rules to honor during design and coding. |
+| `docs/articles/<slug>.md` or `docs/<slug>.md` | Humans (`agentic/ARTICLE.md`) | Readable topic explanations grounded in code; exempt from `STYLE.md` sentence limits. |
+| `docs/SKETCH.md` or `docs/sketches/<name>.md` | AI + User (`agentic/STYLE.md`) | Living high-level visions and phased roadmaps (`agentic/SKETCH.md`); sliced into proposals, never executed directly. |
+| `docs/proposals/<name>.md` | AI + User (`agentic/STYLE.md`) | Concrete architecture change proposals (`agentic/PROPOSAL.md`, `agentic/VALIDATE.md`); archived to `docs/proposals/done/<yymmdd>_<name>.md`. |
+| `docs/presentations/` & `docs/deepdives/` | Mixed | Modular slide decks (`agentic/PRESENTATION.md`) and local TTS audio/video Deep Dives (`agentic/DEEPDIVE.md`). |
+| `docs/re-notes/` & `re-exports/` | AI (`agentic/STYLE.md`) | Ghidra reverse-engineering reports, persistent annotations, and exported `.c`/`.h` views (`agentic/GHIDRA.md`, `.ghidra.json`). |
 
-### Code Quality
-- **Lint:** Code MUST pass `{{lint_command}}` before completing any task.
-- **Formatting:** Code MUST pass `{{format_command}}`.
-- **Full check:** `{{check_command}}` must pass (downstream dependency safety).
-- **No suppression:** Do NOT suppress warnings with `{{suppression_syntax}}` unless there is a justified reason documented in the plan file.
+## Non-Negotiable Rules
 
-### Architecture
-- Prefer compile-time state invariants over runtime state flags where the language supports them.
-- Prefer boundary isolation through explicit interfaces or module boundaries.
-- {{architecture_preferences}}
-
-### Testing
-- Every non-trivial code modification MUST include automated tests covering the Testing Triad:
-  - **Happy Path:** Expected successful execution under standard conditions.
-  - **Edge Cases:** Boundary values, empty inputs, maximum capacity limits.
-  - **Negative Cases:** Invalid inputs, missing dependencies, expected error or panic states.
-- Do NOT delete or weaken existing tests without explicit user direction.
-
-### Commit Discipline
-- Create atomic git commits after every verified task, staging only the task's declared files and following the staging and validation rules in `agentic/WORKFLOW.md` Phase 4.6. Do NOT use `git commit -am`, which stages unrelated changes.
-- Do NOT push to remote unless explicitly asked.
-- Do NOT amend or rebase existing commits unless explicitly asked.
-
----
-
-## Prohibited Actions
-
-- **Do NOT** write code, review code, or create files before reading the assigned workflow document.
-- **Do NOT** create files outside the task scope (no helper scripts, no random test files).
-- **Do NOT** add comments, docstrings, or documentation unless explicitly asked by the user.
-- **Do NOT** run destructive commands (`rm -rf`, `git push --force`, `git reset --hard`, etc.) without explicit user approval.
-- **Do NOT** skip workflow phases even for "small" or "trivial" changes.
-- **Do NOT** delete or weaken existing tests without explicit user direction.
-- **Do NOT** suppress warnings with `{{suppression_syntax}}` without documented justification.
-- **Do NOT** proceed past 2 failed fix attempts (circuit breaker — stop and ask the user).
-
-## Metadata
-
-- **Author:** Alexey Sudachan
-- **License:** MIT
-- **Original GitHub Repo:** https://github.com/oldienki/agentic
+- **Read before acting:** Never write code, review code, or create files before reading `docs/NOTES.md` (if present) and the assigned workflow.
+- **Documentation boundaries:** Follow `agentic/STYLE.md` for AI/engineering docs and `agentic/ARTICLE.md` for human articles. Never link to `docs/proposals/` or `docs/proposals/done/` from `docs/` documents, sketches, articles, presentations, or `README.md`; state facts directly and cite short commit hashes.
+- **Code quality & architecture:** Run format, test, lint, and full build checks per `agentic/lang/<lang>/<LANG>_WORKFLOW.md` and `docs/NOTES.md`. Prefer compile-time invariants and explicit module boundaries. Never suppress warnings without documented justification in the plan.
+- **Testing:** Cover the Testing Triad (Happy Path, Edge Cases, Negative Cases) for every executable change above the Trivial tier; a Trivial fix still needs a regression test. Prefer existing harnesses in `docs/TESTING_NOTES.md`. Never delete or weaken existing tests without explicit user direction.
+- **Scope & safety:** Do not create files, comments, or documentation outside task scope. Never run destructive commands (`rm -rf`, `git push --force`, `git reset --hard`) without explicit user approval.
+- **Commit discipline:** Create atomic task-scoped commits per `WORKFLOW.md` Phase 4.6 (no `git commit -am`). Do not push, amend, or rebase unless explicitly asked.
+- **Circuit breaker:** Stop, mark `blocked`, and ask the user after 2 failed task fix attempts or 2 Phase 5 review-fix iterations.

@@ -1,6 +1,6 @@
 # PYTHON_WORKFLOW.md
 
-> **Note:** This file provides the Python-specific commands for Phase 4 of [WORKFLOW.md](../WORKFLOW.md). Read `WORKFLOW.md` first.
+> **Note:** This file provides the Python-specific commands for Phase 4 of [WORKFLOW.md](../../WORKFLOW.md). Read `WORKFLOW.md` first.
 
 ## 4.0 Map the Change to a Gate
 

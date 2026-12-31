@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-AGENTIC_ROOT = SCRIPT_DIR.parent
+AGENTIC_ROOT = SCRIPT_DIR.parent.parent
 ENGINES_DIR = SCRIPT_DIR / "engines"
 DEFAULT_PRESENTATIONS_REL = Path("docs/presentations")
 DEFAULT_CACHE_REL = Path(".cache/presentation")

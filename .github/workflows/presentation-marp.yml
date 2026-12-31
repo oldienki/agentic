@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, master]
     paths:
-      - "presentation/engines/marp/**"
+      - "tools/presentation/engines/marp/**"
       - ".github/workflows/presentation-marp.yml"
   workflow_dispatch:
 
@@ -42,8 +42,8 @@ jobs:
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
         with:
-          context: ./presentation/engines/marp
-          file: ./presentation/engines/marp/Dockerfile
+          context: ./tools/presentation/engines/marp
+          file: ./tools/presentation/engines/marp/Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

@@ -1,6 +1,6 @@
 # RUST_WORKFLOW.md
 
-> **Note:** This file provides the Rust-specific commands for Phase 4 of [WORKFLOW.md](../WORKFLOW.md). Read `WORKFLOW.md` first.
+> **Note:** This file provides the Rust-specific commands for Phase 4 of [WORKFLOW.md](../../WORKFLOW.md). Read `WORKFLOW.md` first.
 
 ## 4.0 Map the Change to a Gate
 

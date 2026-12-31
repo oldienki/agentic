@@ -12,27 +12,27 @@ Persist all findings into the Ghidra project and produce readable C/header expor
 * Bind all findings to a specific library version and SHA256 digest.
 
 ## Prerequisites & Environment
-The headless Ghidra MCP backend is managed by `agentic/ghidra/ghidra-mcp.py` using a project-root manifest (`.ghidra.json`).
+The headless Ghidra MCP backend is managed by `agentic/tools/ghidra/ghidra-mcp.py` using a project-root manifest (`.ghidra.json`).
 The backend mounts the host project root read-only at `/workspace/repo` and starts without pre-importing binaries.
 
 1. Initialize `.ghidra.json` once in the host project root:
    ```bash
-   python3 agentic/ghidra/ghidra-mcp.py init --project-name <project>
+   python3 agentic/tools/ghidra/ghidra-mcp.py init --project-name <project>
    ```
 2. Start the persistent Streamable HTTP backend:
    ```bash
-   python3 agentic/ghidra/ghidra-mcp.py up
+   python3 agentic/tools/ghidra/ghidra-mcp.py up
    ```
 3. Connect detected `agy` and Claude Code clients (and register `agentic/skills`):
    ```bash
-   python3 agentic/ghidra/ghidra-mcp.py connect --link-skills
+   python3 agentic/tools/ghidra/ghidra-mcp.py connect --link-skills
    ```
 4. Import binaries and SDK C headers incrementally, only when needed:
    * **On-demand via MCP (no restart):** call `import_binary` on `/workspace/repo/<relative/path/to/lib.so>`.
    * **On-demand via CLI (SHA256-tracked, idempotent):**
      ```bash
-     python3 agentic/ghidra/ghidra-mcp.py import-binary <path/to/libfoo.so>
-     python3 agentic/ghidra/ghidra-mcp.py import-headers --program libfoo.so <path/to/include>
+     python3 agentic/tools/ghidra/ghidra-mcp.py import-binary <path/to/libfoo.so>
+     python3 agentic/tools/ghidra/ghidra-mcp.py import-headers --program libfoo.so <path/to/include>
      ```
 
 If a required MCP tool (such as rename, comment, or data-type tools) is not visible, load its tool group first or verify server connectivity with `ghidra-mcp.py status`.
@@ -44,18 +44,18 @@ Before running any Ghidra MCP tool, verify the project manifest and backend stat
 1. Check whether `.ghidra.json` exists in the project root.
    If missing, create it:
    ```bash
-   python3 agentic/ghidra/ghidra-mcp.py init
+   python3 agentic/tools/ghidra/ghidra-mcp.py init
    ```
 2. Check whether the Ghidra MCP backend is running:
    ```bash
-   python3 agentic/ghidra/ghidra-mcp.py status
+   python3 agentic/tools/ghidra/ghidra-mcp.py status
    ```
 3. If the container is not running or the endpoint is not reachable, start it:
    ```bash
-   python3 agentic/ghidra/ghidra-mcp.py up
+   python3 agentic/tools/ghidra/ghidra-mcp.py up
    ```
 4. Verify that Ghidra MCP tools are visible in the current session.
-   If the MCP server is not registered in the client config yet, run `python3 agentic/ghidra/ghidra-mcp.py connect --link-skills` and inform the user if a client reload is required to pick up the new MCP server.
+   If the MCP server is not registered in the client config yet, run `python3 agentic/tools/ghidra/ghidra-mcp.py connect --link-skills` and inform the user if a client reload is required to pick up the new MCP server.
 
 ### Phase 1: Context, Cache & Incremental Import Check
 Before querying Ghidra, check existing project knowledge and loaded binaries:
@@ -88,7 +88,7 @@ Record every verified discovery so knowledge accumulates across sessions:
 3. Add `eol` comments on non-obvious struct offsets, magic constants, or feature flags.
 4. Export readable `.c` files and `types.h` for human review:
    ```bash
-   python3 agentic/ghidra/ghidra-mcp.py export \
+   python3 agentic/tools/ghidra/ghidra-mcp.py export \
      --functions <fn1> <fn2> \
      --types <struct1> <enum1>
    ```

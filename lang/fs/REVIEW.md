@@ -1,11 +1,11 @@
 ## Overview & Core Principles
 This document defines the agentic workflow for conducting multi-pass, role-based code reviews in F#/.NET codebases.
 
-> **Note:** All review documents produced under this workflow follow [STYLE.md](../STYLE.md).
+> **Note:** All review documents produced under this workflow follow [STYLE.md](../../STYLE.md).
 
 The review process MUST NOT be executed in a single broad pass. Instead, it operates strictly in three sequential stages:
-1. **Plan Generation** (`REVIEW_PLAN.md`) references [REVIEW.md](agentic/fs/REVIEW.md).
-2. **Role-Based Incremental Execution** (`INTERMEDIATE_REVIEW.md`) references `REVIEW_PLAN.md` and [REVIEW.md](agentic/fs/REVIEW.md)
+1. **Plan Generation** (`REVIEW_PLAN.md`) references `agentic/lang/fs/REVIEW.md`.
+2. **Role-Based Incremental Execution** (`INTERMEDIATE_REVIEW.md`) references `REVIEW_PLAN.md` and `agentic/lang/fs/REVIEW.md`
 3. **Final Synthesis** (`FINAL_REVIEW.md`)
 
 ---
@@ -26,11 +26,11 @@ The review process MUST NOT be executed in a single broad pass. Instead, it oper
 
 | Diff Trigger / Modifiers | Assigned Role | Role Guideline File |
 | :--- | :--- | :--- |
-| `NativePtr`, `fixed`, `[<DllImport>]`, `Marshal`, `GCHandle`, `SafeHandle`, `unmanaged`, `nativeint`, `void*` | `[Role: Interop & Unsafe Expert]` | `agentic/fs/review_roles/interop.md` |
-| `async`/`task` CEs, `MailboxProcessor`, `lock`, `Monitor`, `Interlocked`, `SemaphoreSlim`, `Channel`, `CancellationToken` | `[Role: Concurrency Expert]` | `agentic/fs/review_roles/concurrency.md` |
-| Discriminated unions, records, `.fsi` signature files, modules, interfaces, `Result`/`Option` error modeling, public APIs | `[Role: Principal Type-Driven Architect]` | `agentic/fs/review_roles/architecture.md` |
-| `Span`/`Memory`, `[<Struct>]`, `byref`/`inref`, `voption`, recursion depth, `seq`/`List`/`Array` in hot paths, boxing | `[Role: Performance & Allocation Expert]` | `agentic/fs/review_roles/performance.md` |
-| `async`/`task` + `IDisposable`/interop in same scope, `Async.AwaitTask`/`StartAsTask`/`StartImmediate`, `SynchronizationContext`, locks composed with agents | `[Role: Cross-Cutting Integration Expert]` | `agentic/fs/review_roles/cross_cutting.md` |
+| `NativePtr`, `fixed`, `[<DllImport>]`, `Marshal`, `GCHandle`, `SafeHandle`, `unmanaged`, `nativeint`, `void*` | `[Role: Interop & Unsafe Expert]` | `agentic/lang/fs/review_roles/interop.md` |
+| `async`/`task` CEs, `MailboxProcessor`, `lock`, `Monitor`, `Interlocked`, `SemaphoreSlim`, `Channel`, `CancellationToken` | `[Role: Concurrency Expert]` | `agentic/lang/fs/review_roles/concurrency.md` |
+| Discriminated unions, records, `.fsi` signature files, modules, interfaces, `Result`/`Option` error modeling, public APIs | `[Role: Principal Type-Driven Architect]` | `agentic/lang/fs/review_roles/architecture.md` |
+| `Span`/`Memory`, `[<Struct>]`, `byref`/`inref`, `voption`, recursion depth, `seq`/`List`/`Array` in hot paths, boxing | `[Role: Performance & Allocation Expert]` | `agentic/lang/fs/review_roles/performance.md` |
+| `async`/`task` + `IDisposable`/interop in same scope, `Async.AwaitTask`/`StartAsTask`/`StartImmediate`, `SynchronizationContext`, locks composed with agents | `[Role: Cross-Cutting Integration Expert]` | `agentic/lang/fs/review_roles/cross_cutting.md` |
 
 5. Format every task with an uncompleted checkbox `[ ]`.
 
@@ -61,11 +61,11 @@ For each task:
 
 **Step 2.1: Load Just-In-Time (JIT) Role Context**
 Before inspecting any code, you MUST read the assigned role's guideline file using your file-reading tool:
-- For [Role: Interop & Unsafe Expert] -> Read `agentic/fs/review_roles/interop.md`
-- For [Role: Concurrency Expert] -> Read `agentic/fs/review_roles/concurrency.md`
-- For [Role: Principal Type-Driven Architect] -> Read `agentic/fs/review_roles/architecture.md`
-- For [Role: Performance & Allocation Expert] -> Read `agentic/fs/review_roles/performance.md`
-- For [Role: Cross-Cutting Integration Expert] -> Read `agentic/fs/review_roles/cross_cutting.md`
+- For [Role: Interop & Unsafe Expert] -> Read `agentic/lang/fs/review_roles/interop.md`
+- For [Role: Concurrency Expert] -> Read `agentic/lang/fs/review_roles/concurrency.md`
+- For [Role: Principal Type-Driven Architect] -> Read `agentic/lang/fs/review_roles/architecture.md`
+- For [Role: Performance & Allocation Expert] -> Read `agentic/lang/fs/review_roles/performance.md`
+- For [Role: Cross-Cutting Integration Expert] -> Read `agentic/lang/fs/review_roles/cross_cutting.md`
 
 Adopt the mindset, checklists, best practices, and anti-patterns defined in that file.
 
@@ -157,11 +157,12 @@ To make this workflow operational, organize your repository's documentation dire
 
 ```text
 agentic/
-└── fs/
-    ├── review_roles/
-    │   ├── interop.md
-    │   ├── concurrency.md
-    │   ├── architecture.md
-    │   ├── performance.md
-    │   └── cross_cutting.md
-    └── REVIEW.md
+└── lang/
+    └── fs/
+        ├── review_roles/
+        │   ├── interop.md
+        │   ├── concurrency.md
+        │   ├── architecture.md
+        │   ├── performance.md
+        │   └── cross_cutting.md
+        └── REVIEW.md

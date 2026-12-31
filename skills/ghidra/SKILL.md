@@ -15,7 +15,7 @@ Follow the complete workflow in [GHIDRA.md](../../GHIDRA.md).
 
 1. Read [GHIDRA.md](../../GHIDRA.md) before starting any binary investigation.
 2. Follow Phases 0–5 strictly:
-   - **Phase 0:** Ensure `.ghidra.json` exists (`init` if missing) and the backend is running (`status` -> `up` if stopped) via [ghidra-mcp.py](../../ghidra/ghidra-mcp.py).
+   - **Phase 0:** Ensure `.ghidra.json` exists (`init` if missing) and the backend is running (`status` -> `up` if stopped) via [ghidra-mcp.py](../../tools/ghidra/ghidra-mcp.py).
    - **Phase 1:** Check existing `docs/re-notes/` and `re-exports/INDEX.md`; import only the needed binary/headers incrementally if not yet loaded.
    - **Phase 2–3:** Start from a concrete symbol, string, or header type anchor and traverse only the relevant call/data path via Ghidra MCP tools.
    - **Phase 4:** Persist verified renames, types, and comments back into Ghidra and export readable `.c` / `types.h` files.

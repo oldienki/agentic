@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-AGENTIC_ROOT = SCRIPT_DIR.parent
+AGENTIC_ROOT = SCRIPT_DIR.parent.parent
 DEFAULT_IMAGE = os.environ.get("GHIDRA_MCP_IMAGE", "ghcr.io/oldienki/ghidra-mcp:latest")
 DEFAULT_PROJECT_FILE = ".ghidra.json"
 

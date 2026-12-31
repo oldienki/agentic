@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-AGENTIC_ROOT = SCRIPT_DIR.parent
+AGENTIC_ROOT = SCRIPT_DIR.parent.parent
 ENGINES_DIR = SCRIPT_DIR / "engines"
 DEFAULT_SRC_REL = Path("docs/deepdives/src")
 DEFAULT_OUTPUT_REL = Path("output/deepdives")
@@ -159,7 +159,7 @@ def ensure_presentation_slides(project_root: Path, presentation_name: str) -> No
     if not needs_render:
         return
 
-    pres_cli = AGENTIC_ROOT / "presentation" / "presentation.py"
+    pres_cli = AGENTIC_ROOT / "tools" / "presentation" / "presentation.py"
     if not pres_cli.is_file():
         sys.exit(f"[error] Presentation CLI not found: {pres_cli}")
     print(f"[slides] Rendering slide previews for presentation '{presentation_name}'...")
@@ -476,7 +476,7 @@ def cmd_build_image(args: argparse.Namespace) -> int:
 
     for eng in targets:
         image = args.image or eng.default_image
-        # Build context is agentic/deepdive/ so each Dockerfile can COPY common.py cleanly
+        # Build context is agentic/tools/deepdive/ so each Dockerfile can COPY common.py cleanly
         cmd = [
             "docker",
             "build",

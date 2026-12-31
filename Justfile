@@ -8,7 +8,7 @@ default:
 
 # Rebuild the Ghidra MCP Docker image
 build-ghidra-image:
-    python3 ghidra/ghidra-mcp.py build --image {{ghidra_image}}
+    python3 tools/ghidra/ghidra-mcp.py build --image {{ghidra_image}}
 
 # Build and publish the Ghidra MCP Docker image to ghcr.io
 publish-ghidra-image: build-ghidra-image
@@ -16,7 +16,7 @@ publish-ghidra-image: build-ghidra-image
 
 # Connect the Ghidra MCP server (and agentic skills) to detected agy/claude clients
 connect-ghidra workspace="..":
-    python3 ghidra/ghidra-mcp.py connect \
+    python3 tools/ghidra/ghidra-mcp.py connect \
         --client auto \
         --port {{ghidra_port}} \
         --workspace {{workspace}} \
@@ -24,30 +24,30 @@ connect-ghidra workspace="..":
 
 # Rebuild a presentation engine Docker image (default: marp)
 build-presentation-image engine="marp":
-    python3 presentation/presentation.py build-image --engine {{engine}}
+    python3 tools/presentation/presentation.py build-image --engine {{engine}}
 
 # Build and publish the Marp presentation Docker image to ghcr.io
 publish-presentation-image:
-    python3 presentation/presentation.py build-image --engine marp --image {{presentation_marp_image}}
+    python3 tools/presentation/presentation.py build-image --engine marp --image {{presentation_marp_image}}
     git-docker-publish {{presentation_marp_image}}
 
 # Link all agentic skills into detected agy/claude clients
 link-skills workspace="..":
-    python3 presentation/presentation.py link-skills --workspace {{workspace}} --client auto
+    python3 tools/presentation/presentation.py link-skills --workspace {{workspace}} --client auto
 
 # Run presentation tooling unit tests
 test-presentation:
-    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s presentation/tests -v
+    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/presentation/tests -v
 
 # Rebuild a local Deep Dive TTS Docker image (kokoro, piper, or all)
 build-deepdive-image engine="kokoro":
-    python3 deepdive/deepdive.py build-image --engine {{engine}}
+    python3 tools/deepdive/deepdive.py build-image --engine {{engine}}
 
 # Build and publish a local Deep Dive TTS Docker image to ghcr.io
 publish-deepdive-image engine="kokoro":
-    python3 deepdive/deepdive.py build-image --engine {{engine}}
+    python3 tools/deepdive/deepdive.py build-image --engine {{engine}}
     git-docker-publish ghcr.io/oldienki/deepdive-{{engine}}:latest
 
 # Run Deep Dive tooling unit tests
 test-deepdive:
-    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deepdive/tests -v
+    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/deepdive/tests -v

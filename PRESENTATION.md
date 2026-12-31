@@ -7,7 +7,7 @@ This document defines the workflow, structure, design guidelines, and CLI toolin
 * **Source of truth:** Every presentation lives as plain-text Markdown segments and a `Presentation.toml` manifest under `docs/presentations/src/<doc-name>/`.
 * **Read-only outputs:** Compiled artifacts (`pdf`, standalone single-file dynamic `html`, read-only `pptx`) are written to `docs/presentations/<doc-name>.<ext>`. All edits happen in source files, never in compiled outputs.
 * **Git tracking:** Both sources (`docs/presentations/src/<doc-name>/`) and final compiled outputs (`docs/presentations/<doc-name>.<ext>`) are committed to Git. Ephemeral caches, stitched Markdown, Mermaid SVGs, and slide preview PNGs stay in `.cache/presentation/` (gitignored).
-* **Pluggable engines:** Each presentation declares its rendering engine in `Presentation.toml` (`engine = "marp"` by default). Each engine runs in its own Docker image under `agentic/presentation/engines/<engine>/` so builds are reproducible across machines and new engines (for example, Slidev or Typst) can be added without breaking existing decks.
+* **Pluggable engines:** Each presentation declares its rendering engine in `Presentation.toml` (`engine = "marp"` by default). Each engine runs in its own Docker image under `agentic/tools/presentation/engines/<engine>/` so builds are reproducible across machines and new engines (for example, Slidev or Typst) can be added without breaking existing decks.
 * **Visual verification is mandatory:** An agent must never ship a deck after checking Markdown alone. Render preview PNGs and inspect them visually alongside headless overflow checks.
 
 ---
@@ -52,7 +52,7 @@ subtitle = "Request processing & policy evaluation pipeline"
 author = "Engineering Team"
 date = "2026-12"                   # Optional static label (avoid volatile timestamps)
 lang = "en"                        # Default "en"; non-English decks use `<doc-name>-<lang>`
-engine = "marp"                    # Engine under agentic/presentation/engines/<engine>/
+engine = "marp"                    # Engine under agentic/tools/presentation/engines/<engine>/
 theme = "technical-dark"           # "clean-light", "technical-dark", project theme, or path to .css
 aspect_ratio = "16:9"              # "16:9" or "4:3"
 formats = ["pdf", "html"]          # One or more of: "pdf", "html", "pptx"
@@ -144,9 +144,9 @@ A segment often walks through one multi-step scenario across 3–5 slides. Keep 
 Verify that the host CLI works and the required engine Docker image is built locally:
 
 ```bash
-python3 agentic/presentation/presentation.py list
+python3 agentic/tools/presentation/presentation.py list
 docker image inspect ghcr.io/oldienki/presentation-marp:latest >/dev/null 2>&1 \
-  || python3 agentic/presentation/presentation.py build-image --engine marp
+  || python3 agentic/tools/presentation/presentation.py build-image --engine marp
 ```
 
 ### Phase 1: Audience, Goal & Storyboard
@@ -167,13 +167,13 @@ Every technical claim, architecture diagram, command, config key, and metric mus
 Initialize the scaffold if creating a new deck:
 
 ```bash
-python3 agentic/presentation/presentation.py init <doc-name> \
+python3 agentic/tools/presentation/presentation.py init <doc-name> \
   --title "<Title>" \
   --lang en \
   --theme technical-dark \
   --formats pdf,html
 # For a localized deck (e.g. Russian), append `-<lang>` to `<doc-name>`:
-# python3 agentic/presentation/presentation.py init <doc-name>-ru --lang ru ...
+# python3 agentic/tools/presentation/presentation.py init <doc-name>-ru --lang ru ...
 ```
 
 Author one segment at a time following strict slide hygiene:
@@ -190,15 +190,15 @@ Author one segment at a time following strict slide hygiene:
 Run automated validation (manifest, missing/unused assets, density budgets, headless Chromium overflow and broken-image checks):
 
 ```bash
-python3 agentic/presentation/presentation.py check <doc-name>
+python3 agentic/tools/presentation/presentation.py check <doc-name>
 ```
 
 Render PNG slide previews (use `--segment <file.md>` for fast single-segment iteration):
 
 ```bash
-python3 agentic/presentation/presentation.py preview <doc-name>
+python3 agentic/tools/presentation/presentation.py preview <doc-name>
 # Or for a single edited segment:
-python3 agentic/presentation/presentation.py preview <doc-name> --segment packet-flow.md
+python3 agentic/tools/presentation/presentation.py preview <doc-name> --segment packet-flow.md
 ```
 
 **Inspect every new or modified slide PNG visually** using your file-reading tool:
@@ -210,7 +210,7 @@ python3 agentic/presentation/presentation.py preview <doc-name> --segment packet
 Build the final read-only artifacts into `docs/presentations/<doc-name>.<ext>`:
 
 ```bash
-python3 agentic/presentation/presentation.py build <doc-name>
+python3 agentic/tools/presentation/presentation.py build <doc-name>
 ```
 
 Verify:
@@ -222,7 +222,7 @@ Verify:
 
 ## CLI Quick Reference
 
-All commands run from the host project root using `python3 agentic/presentation/presentation.py`:
+All commands run from the host project root using `python3 agentic/tools/presentation/presentation.py`:
 
 | Command | Description |
 | :--- | :--- |
@@ -240,7 +240,7 @@ All commands run from the host project root using `python3 agentic/presentation/
 ## Adding a New Engine
 
 To support another rendering backend (for example, `slidev` or `typst`):
-1. Create `agentic/presentation/engines/<engine>/Dockerfile` and runner entrypoint implementing `--manifest`, `--repo-root`, `--cache-dir`, `--output-dir`, and `--action check|preview|build|watch`.
+1. Create `agentic/tools/presentation/engines/<engine>/Dockerfile` and runner entrypoint implementing `--manifest`, `--repo-root`, `--cache-dir`, `--output-dir`, and `--action check|preview|build|watch`.
 2. `presentation.py` automatically discovers every `engines/<engine>/Dockerfile` and maps `engine = "<engine>"` in `Presentation.toml` to `ghcr.io/oldienki/presentation-<engine>:latest`.
 3. Add build/publish targets to `agentic/Justfile`.
 

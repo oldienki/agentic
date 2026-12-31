@@ -15,7 +15,7 @@ Follow the complete workflow, slide hygiene rules, and CLI reference in [PRESENT
 
 1. Read [PRESENTATION.md](../../PRESENTATION.md) before creating or editing any presentation.
 2. Follow Phases 0–5 strictly:
-   - **Phase 0:** Verify the engine Docker image is available (run `build-image --engine marp` via [presentation.py](../../presentation/presentation.py) if missing).
+   - **Phase 0:** Verify the engine Docker image is available (run `build-image --engine marp` via [presentation.py](../../tools/presentation/presentation.py) if missing).
    - **Phase 1:** Align on audience, language (default English; localized decks use `<doc-name>-<lang>`), formats (`pdf`/`html`), theme, and segment storyboard before writing slides.
    - **Phase 2:** Ground all technical claims, diagrams, and numbers in the actual codebase and `docs/` (never link to `docs/proposals/`).
    - **Phase 3:** Author modular segments in `docs/presentations/src/<doc-name>/` ordered by `Presentation.toml`; keep slides concise and place detailed narration in speaker notes (`<!-- ... -->`).

@@ -7,7 +7,7 @@ This document defines the workflow, script format, pronunciation rules, slide sy
 * **Source of truth:** Every episode lives as plain-text Markdown dialogue segments and a `DeepDive.toml` manifest under `docs/deepdives/src/<slug>/` (tracked in Git).
 * **Generated media stays out of Git:** Compiled audio and video (`mp3`, `opus`, `wav`, `mp4`) are written to `output/deepdives/<slug>.<ext>` (gitignored). Per-line TTS caches and preview clips live in `.cache/deepdive/` (gitignored).
 * **100% local synthesis:** All built-in engines run completely offline inside Docker containers on CPU (`kokoro` for natural English, `piper` for fast Russian and English). No source documents or scripts leave the machine.
-* **Pluggable TTS engines:** Each episode declares `engine = "kokoro"` or `engine = "piper"` in `DeepDive.toml`. Adding another engine only requires creating `agentic/deepdive/engines/<engine>/Dockerfile` and `runner.py`.
+* **Pluggable TTS engines:** Each episode declares `engine = "kokoro"` or `engine = "piper"` in `DeepDive.toml`. Adding another engine only requires creating `agentic/tools/deepdive/engines/<engine>/Dockerfile` and `runner.py`.
 * **Per-line SHA256 cache:** Every spoken turn is cached individually by `(engine, voice, speed, lang, speech_text)`. Editing one line re-synthesizes only that line and re-stitches audio/video in seconds via `ffmpeg` with EBU R128 loudness normalization.
 * **Declarative slide sync (zero manual timestamps):** For `mp4` video, dialogue segments declare `<!-- slide: ... -->` cues referencing slides from a linked presentation under `docs/presentations/src/<doc-name>/`. Exact per-slide durations, smooth crossfades, MP4 chapters, and toggleable soft subtitles are computed automatically from synthesized clip lengths.
 
@@ -148,9 +148,9 @@ When `presentation = "<doc-name>"` is set in `DeepDive.toml` and `mp4` is includ
 Ensure the required local TTS Docker image (and `presentation-marp` when building `mp4`) is available:
 
 ```bash
-python3 agentic/deepdive/deepdive.py list
+python3 agentic/tools/deepdive/deepdive.py list
 docker image inspect ghcr.io/oldienki/deepdive-kokoro:latest >/dev/null 2>&1 \
-  || python3 agentic/deepdive/deepdive.py build-image --engine kokoro
+  || python3 agentic/tools/deepdive/deepdive.py build-image --engine kokoro
 ```
 
 ### Phase 1: Scope, Audience & Episode Outline
@@ -170,7 +170,7 @@ Align with the user before writing the full script:
 Initialize the scaffold if starting a new episode:
 
 ```bash
-python3 agentic/deepdive/deepdive.py init <slug> \
+python3 agentic/tools/deepdive/deepdive.py init <slug> \
   --title "<Title>" \
   --lang en \
   --engine kokoro
@@ -188,15 +188,15 @@ Write each segment for **the ear, not the eye**:
 Run the host static check (validates TOML, speakers, turn balance, slide references, slide pacing, estimated runtime, and unpronounceable paths/URLs/hex):
 
 ```bash
-python3 agentic/deepdive/deepdive.py check <slug> --strict
+python3 agentic/tools/deepdive/deepdive.py check <slug> --strict
 ```
 
 Synthesize a single segment preview and **listen to the audio** (and inspect video frames if targeting `mp4`) to verify pronunciation, speaker speed/contrast, and slide transitions:
 
 ```bash
-python3 agentic/deepdive/deepdive.py preview <slug> --segment intro.md
+python3 agentic/tools/deepdive/deepdive.py preview <slug> --segment intro.md
 # Or preview with synchronized slides:
-python3 agentic/deepdive/deepdive.py preview <slug> --segment intro.md --formats mp4
+python3 agentic/tools/deepdive/deepdive.py preview <slug> --segment intro.md --formats mp4
 ```
 
 Fix any mispronounced identifiers in `[pronunciation]`, adjust voice `speed`, or tighten phrasing — the per-line SHA256 cache re-synthesizes only modified turns.
@@ -206,7 +206,7 @@ Fix any mispronounced identifiers in `[pronunciation]`, adjust voice `speed`, or
 Build the final normalized outputs into `output/deepdives/<slug>.<ext>`:
 
 ```bash
-python3 agentic/deepdive/deepdive.py build <slug>
+python3 agentic/tools/deepdive/deepdive.py build <slug>
 ```
 
 Verify:
@@ -218,7 +218,7 @@ Verify:
 
 ## CLI Quick Reference
 
-All commands run from the host project root using `python3 agentic/deepdive/deepdive.py`:
+All commands run from the host project root using `python3 agentic/tools/deepdive/deepdive.py`:
 
 | Command | Description |
 | :--- | :--- |

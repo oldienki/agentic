@@ -1,11 +1,11 @@
 ## Overview & Core Principles
 This document defines the agentic workflow for conducting multi-pass, role-based code reviews in Systems/Baremetal Rust.
 
-> **Note:** All review documents produced under this workflow follow [STYLE.md](../STYLE.md).
+> **Note:** All review documents produced under this workflow follow [STYLE.md](../../STYLE.md).
 
 The review process MUST NOT be executed in a single broad pass. Instead, it operates strictly in three sequential stages:
-1. **Plan Generation** (`REVIEW_PLAN.md`) references [REVIEW.md](agentic/rust/REVIEW.md).
-2. **Role-Based Incremental Execution** (`INTERMEDIATE_REVIEW.md`) references `REVIEW_PLAN.md` and [REVIEW.md](agentic/rust/REVIEW.md)
+1. **Plan Generation** (`REVIEW_PLAN.md`) references `agentic/lang/rust/REVIEW.md`.
+2. **Role-Based Incremental Execution** (`INTERMEDIATE_REVIEW.md`) references `REVIEW_PLAN.md` and `agentic/lang/rust/REVIEW.md`
 3. **Final Synthesis** (`FINAL_REVIEW.md`) 
 
 ---
@@ -26,11 +26,11 @@ The review process MUST NOT be executed in a single broad pass. Instead, it oper
 
 | Diff Trigger / Modifiers | Assigned Role | Role Guideline File |
 | :--- | :--- | :--- |
-| `unsafe`, raw pointers (`*const`, `*mut`), `transmute` | `[Role: Unsafe Soundness Expert]` | `agentic/rust/review_roles/unsafe_expert.md` |
-| `Atomic*`, `Mutex`, `RwLock`, `async` / `tokio` | `[Role: Concurrency Expert]` | `agentic/rust/review_roles/concurrency.md` |
-| Traits, public APIs, Type-State pattern, layering | `[Role: Principal Systems Architect]` | `agentic/rust/review_roles/architecture.md` |
-| `no_std`, `volatile`, MMIO, `#[interrupt]`, DMA, `cortex_m`, PAC | `[Role: Embedded Baremetal Expert]` | `agentic/rust/review_roles/embedded.md` |
-| `unsafe` + `async` in same scope, manual `Send`/`Sync` impl, raw pointers in async types, lock-free across sync/async | `[Role: Cross-Cutting Integration Expert]` | `agentic/rust/review_roles/cross_cutting.md` |
+| `unsafe`, raw pointers (`*const`, `*mut`), `transmute` | `[Role: Unsafe Soundness Expert]` | `agentic/lang/rust/review_roles/unsafe_expert.md` |
+| `Atomic*`, `Mutex`, `RwLock`, `async` / `tokio` | `[Role: Concurrency Expert]` | `agentic/lang/rust/review_roles/concurrency.md` |
+| Traits, public APIs, Type-State pattern, layering | `[Role: Principal Systems Architect]` | `agentic/lang/rust/review_roles/architecture.md` |
+| `no_std`, `volatile`, MMIO, `#[interrupt]`, DMA, `cortex_m`, PAC | `[Role: Embedded Baremetal Expert]` | `agentic/lang/rust/review_roles/embedded.md` |
+| `unsafe` + `async` in same scope, manual `Send`/`Sync` impl, raw pointers in async types, lock-free across sync/async | `[Role: Cross-Cutting Integration Expert]` | `agentic/lang/rust/review_roles/cross_cutting.md` |
 
 5. Format every task with an uncompleted checkbox `[ ]`.
 
@@ -61,11 +61,11 @@ For each task:
 
 **Step 2.1: Load Just-In-Time (JIT) Role Context**
 Before inspecting any code, you MUST read the assigned role's guideline file using your file-reading tool:
-- For [Role: Unsafe Soundness Expert] -> Read `agentic/rust/review_roles/unsafe_expert.md`
-- For [Role: Concurrency Expert] -> Read `agentic/rust/review_roles/concurrency.md`
-- For [Role: Principal Systems Architect] -> Read `agentic/rust/review_roles/architecture.md`
-- For [Role: Embedded Baremetal Expert] -> Read `agentic/rust/review_roles/embedded.md`
-- For [Role: Cross-Cutting Integration Expert] -> Read `agentic/rust/review_roles/cross_cutting.md`
+- For [Role: Unsafe Soundness Expert] -> Read `agentic/lang/rust/review_roles/unsafe_expert.md`
+- For [Role: Concurrency Expert] -> Read `agentic/lang/rust/review_roles/concurrency.md`
+- For [Role: Principal Systems Architect] -> Read `agentic/lang/rust/review_roles/architecture.md`
+- For [Role: Embedded Baremetal Expert] -> Read `agentic/lang/rust/review_roles/embedded.md`
+- For [Role: Cross-Cutting Integration Expert] -> Read `agentic/lang/rust/review_roles/cross_cutting.md`
 
 Adopt the mindset, checklists, best practices, and anti-patterns defined in that file.
 
@@ -157,11 +157,12 @@ To make this workflow operational, organize your repository's documentation dire
 
 ```text
 agentic/
-└── rust/
-    ├── review_roles/
-    │   ├── unsafe_expert.md
-    │   ├── embedded.md
-    │   ├── concurrency.md
-    │   ├── architecture.md
-    │   └── cross_cutting.md
-    └── REVIEW.md
+└── lang/
+    └── rust/
+        ├── review_roles/
+        │   ├── unsafe_expert.md
+        │   ├── embedded.md
+        │   ├── concurrency.md
+        │   ├── architecture.md
+        │   └── cross_cutting.md
+        └── REVIEW.md

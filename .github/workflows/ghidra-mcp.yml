@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "ghidra/**"
+      - "tools/ghidra/**"
       - ".github/workflows/ghidra-mcp.yml"
   workflow_dispatch:
     inputs:
@@ -48,8 +48,8 @@ jobs:
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
         with:
-          context: ./ghidra
-          file: ./ghidra/Dockerfile
+          context: ./tools/ghidra
+          file: ./tools/ghidra/Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

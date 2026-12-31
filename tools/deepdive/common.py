@@ -1198,7 +1198,7 @@ def run_engine_pipeline(
         if not loaded_slides:
             raise FileNotFoundError(
                 f"Slide preview manifest not found for presentation '{cfg.presentation}'. "
-                f"Run: python3 agentic/presentation/presentation.py preview {cfg.presentation}"
+                f"Run: python3 agentic/tools/presentation/presentation.py preview {cfg.presentation}"
             )
         slides_dir, slides_list = loaded_slides
 

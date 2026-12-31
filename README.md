@@ -45,11 +45,9 @@ To add a review role, follow the heading schema in [REVIEW.md](REVIEW.md) (`## R
 ## Setup
 
 1. Place `agentic/` in the repository root (a clone, a Git submodule, or a copy).
-2. Link the router into the root: `ln -s agentic/AGENTS.md AGENTS.md`. `agentic/AGENTS.md` has no placeholders.
-   - Windsurf reads the same file as `.windsurfrules`. Optional slash commands go to `.windsurf/workflows/<name>.md` with one line such as "Read and execute `agentic/WORKFLOW.md`."
-3. Register the skills for Claude Code and agy: `just -f agentic/Justfile link-skills`.
-4. Create `project/` for local plans and reviews, and exclude it from Git through a global ignore file (for example, `~/.config/git/ignore`).
-5. Add project documents under `docs/` as needed:
+2. Bootstrap the repository in one idempotent command: `just -f agentic/Justfile bootstrap` (pass `--init-notes` to create a starter `docs/NOTES.md`). This links `AGENTS.md`, registers and prunes skills for Claude Code and agy, creates `project/`, and checks whether `project/` is ignored by Git.
+   - Windsurf reads the same `AGENTS.md` file as `.windsurfrules`. Optional slash commands go to `.windsurf/workflows/<name>.md` with one line such as "Read and execute `agentic/WORKFLOW.md`."
+3. Add project documents under `docs/` as needed:
 
 | Document | Purpose |
 | :--- | :--- |
@@ -67,7 +65,8 @@ Keep `AGENTS.md` generic. Put every project-specific rule in `docs/NOTES.md`.
 | :--- | :--- | :--- |
 | Document lint | `just -f agentic/Justfile lint-docs` | Checks plans, proposals, sketches, architecture freshness, upstream requests, validation freshness, and doc links (`--format json` supported). |
 | Framework self-lint | `just -f agentic/Justfile lint-self` | Verifies internal links, code fences, skill frontmatter and registration, review role schemas, and template parity in `agentic/`. |
-| Skill linking | `just -f agentic/Justfile link-skills` | Links `skills/*` into `.claude/skills/` and `.agents/skills.json`. |
+| Project bootstrap | `just -f agentic/Justfile bootstrap` | Idempotently links `AGENTS.md`, registers/prunes skills, creates `project/`, and checks Git ignore (`--init-notes` optional). |
+| Skill linking | `just -f agentic/Justfile link-skills` | Links `skills/*` into `.claude/skills/` and `.agents/skills.json` (pass `--prune` to remove stale links). |
 | Presentations | `tools/presentation/presentation.py` | `check`, `preview`, `build` for decks under `docs/presentations/`. |
 | Deep Dives | `tools/deepdive/deepdive.py` | `check`, `preview`, `build` for episodes under `docs/deepdives/`. |
 | Ghidra MCP | `tools/ghidra/ghidra-mcp.py` | Runs and connects the headless Ghidra MCP server. |

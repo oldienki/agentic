@@ -1,6 +1,8 @@
 ghidra_image := env_var_or_default("GHIDRA_MCP_IMAGE", "ghcr.io/oldienki/ghidra-mcp:latest")
 ghidra_port := env_var_or_default("GHIDRA_MCP_PORT", "8000")
 presentation_marp_image := env_var_or_default("PRESENTATION_MARP_IMAGE", "ghcr.io/oldienki/presentation-marp:latest")
+deepdive_image_prefix := env_var_or_default("DEEPDIVE_IMAGE_PREFIX", "ghcr.io/oldienki/deepdive")
+docker_push := env_var_or_default("DOCKER_PUSH_CMD", "docker push")
 
 # List available targets
 default:
@@ -12,7 +14,7 @@ build-ghidra-image:
 
 # Build and publish the Ghidra MCP Docker image to ghcr.io
 publish-ghidra-image: build-ghidra-image
-    git-docker-publish {{ghidra_image}}
+    {{docker_push}} {{ghidra_image}}
 
 # Connect the Ghidra MCP server (and agentic skills) to detected agy/claude clients
 connect-ghidra workspace="..":
@@ -29,11 +31,15 @@ build-presentation-image engine="marp":
 # Build and publish the Marp presentation Docker image to ghcr.io
 publish-presentation-image:
     python3 tools/presentation/presentation.py build-image --engine marp --image {{presentation_marp_image}}
-    git-docker-publish {{presentation_marp_image}}
+    {{docker_push}} {{presentation_marp_image}}
 
-# Link all agentic skills into detected agy/claude clients
-link-skills workspace=".." client="auto":
-    python3 scripts/link-skills.py --workspace {{workspace}} --client {{client}}
+# Idempotently bootstrap a host repository (AGENTS.md symlink, skills, project/ check)
+bootstrap workspace=".." client="auto" *args="":
+    python3 scripts/bootstrap.py --workspace {{workspace}} --client {{client}} {{args}}
+
+# Link all agentic skills into detected agy/claude clients (pass --prune to remove stale links)
+link-skills workspace=".." client="auto" *args="":
+    python3 scripts/link-skills.py --workspace {{workspace}} --client {{client}} {{args}}
 
 # Check plans, proposals, sketches, and docs in a project (default: parent of agentic/)
 lint-docs workspace=".." *args="":
@@ -64,8 +70,8 @@ build-deepdive-image engine="kokoro":
 
 # Build and publish a local Deep Dive TTS Docker image to ghcr.io
 publish-deepdive-image engine="kokoro":
-    python3 tools/deepdive/deepdive.py build-image --engine {{engine}}
-    git-docker-publish ghcr.io/oldienki/deepdive-{{engine}}:latest
+    python3 tools/deepdive/deepdive.py build-image --engine {{engine}} --image {{deepdive_image_prefix}}-{{engine}}:latest
+    {{docker_push}} {{deepdive_image_prefix}}-{{engine}}:latest
 
 # Run Deep Dive tooling unit tests
 test-deepdive:

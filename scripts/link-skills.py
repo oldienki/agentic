@@ -49,7 +49,13 @@ def resolve_targets(client: str) -> list[str]:
     return [client]
 
 
-def link_skills(workspace: Path, client: str = "auto", *, skills_src: Path | None = None) -> int:
+def link_skills(
+    workspace: Path,
+    client: str = "auto",
+    *,
+    skills_src: Path | None = None,
+    prune: bool = False,
+) -> int:
     resolved_workspace = workspace.resolve()
     src = (skills_src or (AGENTIC_ROOT / "skills")).resolve()
     if not src.is_dir():
@@ -80,9 +86,11 @@ def link_skills(workspace: Path, client: str = "auto", *, skills_src: Path | Non
         claude_skills_dir = resolved_workspace / ".claude" / "skills"
         claude_skills_dir.mkdir(parents=True, exist_ok=True)
         resolved_claude_dir = claude_skills_dir.resolve()
+        valid_names: set[str] = set()
         for skill_dir in sorted(src.iterdir()):
             if not skill_dir.is_dir() or not (skill_dir / "SKILL.md").is_file():
                 continue
+            valid_names.add(skill_dir.name)
             resolved_skill = skill_dir.resolve()
             if resolved_skill.is_relative_to(resolved_workspace):
                 link_target = Path(os.path.relpath(resolved_skill, resolved_claude_dir))
@@ -103,6 +111,20 @@ def link_skills(workspace: Path, client: str = "auto", *, skills_src: Path | Non
             link_path.symlink_to(link_target)
             print(f"[ok] Linked Claude skill: {link_path} -> {link_target}")
 
+        if prune:
+            for entry in sorted(claude_skills_dir.iterdir()):
+                if not entry.is_symlink() or entry.name in valid_names:
+                    continue
+                raw = Path(os.readlink(entry))
+                resolved = (
+                    (resolved_claude_dir / raw).resolve(strict=False)
+                    if not raw.is_absolute()
+                    else raw.resolve(strict=False)
+                )
+                if resolved.is_relative_to(src):
+                    entry.unlink()
+                    print(f"[ok] Pruned stale Claude skill link: {entry}")
+
     return 0
 
 
@@ -121,13 +143,18 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["auto", "agy", "claude", "all"],
         help="Target agent client(s) to configure (default: auto)",
     )
+    parser.add_argument(
+        "--prune",
+        action="store_true",
+        help="Remove stale or broken Claude skill symlinks pointing into agentic/skills/",
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    return link_skills(Path(args.workspace), args.client)
+    return link_skills(Path(args.workspace), args.client, prune=args.prune)
 
 
 if __name__ == "__main__":

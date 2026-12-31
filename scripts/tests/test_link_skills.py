@@ -87,6 +87,30 @@ class TestLinkSkills(unittest.TestCase):
             self.assertTrue(Path(raw_gamma).is_absolute())
             self.assertEqual(Path(raw_gamma), skill_ext.resolve())
 
+    def test_prune_removes_stale_agentic_links_and_keeps_custom_links(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            fake_agentic = ws / "agentic"
+            skill_a = fake_agentic / "skills" / "alpha"
+            skill_a.mkdir(parents=True)
+            (skill_a / "SKILL.md").write_text("---\nname: alpha\n---\n", encoding="utf-8")
+
+            custom_target = ws / "my-skills" / "custom"
+            custom_target.mkdir(parents=True)
+            claude_dir = ws / ".claude" / "skills"
+            claude_dir.mkdir(parents=True)
+            # Broken symlink pointing to removed skill inside agentic/skills
+            (claude_dir / "removed").symlink_to(Path("..", "..", "agentic", "skills", "removed"))
+            # External custom symlink that must NOT be pruned
+            (claude_dir / "custom").symlink_to(custom_target)
+
+            with mock.patch.object(link_skills_mod, "AGENTIC_ROOT", fake_agentic):
+                rc = link_skills_mod.main(["--workspace", str(ws), "--client", "claude", "--prune"])
+            self.assertEqual(rc, 0)
+            self.assertTrue((claude_dir / "alpha").is_symlink())
+            self.assertFalse((claude_dir / "removed").is_symlink())
+            self.assertTrue((claude_dir / "custom").is_symlink())
+
     def test_rejects_malformed_skills_json_entries(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp)

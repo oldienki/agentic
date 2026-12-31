@@ -233,7 +233,8 @@ All commands run from the host project root using `python3 agentic/tools/present
 | `preview <doc-name> [--segment f] [--variant v]` | Render slide PNGs into `.cache/presentation/<doc-name>/slides/` |
 | `build <doc-name> [--variant v] [--formats pdf,html] [--force]` | Build final outputs into `docs/presentations/<doc-name>.<ext>` (`--all` builds all decks) |
 | `watch <doc-name> [--port 8080]` | Run local live-reload preview server for human editing |
-| `link-skills [--workspace .]` | Register `agentic/skills` in `agy` and Claude Code configs |
+
+To register all `agentic/skills/` (including `presentation`) in `agy` and Claude Code, run `just -f agentic/Justfile link-skills` (or `python3 agentic/scripts/link-skills.py --workspace .`).
 
 ---
 

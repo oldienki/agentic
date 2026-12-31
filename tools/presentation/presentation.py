@@ -493,77 +493,6 @@ def cmd_build_image(args: argparse.Namespace) -> int:
     return 0
 
 
-def load_json_file(path: Path) -> dict[str, Any]:
-    if not path.exists():
-        return {}
-    text = path.read_text(encoding="utf-8").strip()
-    if not text:
-        return {}
-    data = json.loads(text)
-    if not isinstance(data, dict):
-        sys.exit(f"[error] Expected JSON object in {path}")
-    return data
-
-
-def save_json_file(path: Path, data: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-
-
-def cmd_link_skills(args: argparse.Namespace) -> int:
-    workspace = resolve_project_root(args.workspace)
-    skills_src = AGENTIC_ROOT / "skills"
-    if not skills_src.is_dir():
-        sys.exit(f"[error] Skills directory not found: {skills_src}")
-
-    try:
-        rel_skills = str(skills_src.relative_to(workspace))
-    except ValueError:
-        rel_skills = str(skills_src)
-
-    if args.client == "auto":
-        targets: list[str] = []
-        if shutil.which("agy") is not None or (Path.home() / ".gemini").exists():
-            targets.append("agy")
-        if shutil.which("claude") is not None or (Path.home() / ".claude").exists():
-            targets.append("claude")
-        if not targets:
-            targets = ["agy", "claude"]
-    elif args.client == "all":
-        targets = ["agy", "claude"]
-    else:
-        targets = [args.client]
-
-    if "agy" in targets:
-        skills_json = workspace / ".agents" / "skills.json"
-        cfg = load_json_file(skills_json)
-        entries = cfg.setdefault("entries", [])
-        existing = {e.get("path") for e in entries if isinstance(e, dict)}
-        if rel_skills not in existing:
-            entries.append({"path": rel_skills})
-            save_json_file(skills_json, cfg)
-            print(f"[ok] Registered skills in {skills_json}: {rel_skills}")
-        else:
-            print(f"[info] Skills already registered in {skills_json}: {rel_skills}")
-
-    if "claude" in targets:
-        claude_skills_dir = workspace / ".claude" / "skills"
-        claude_skills_dir.mkdir(parents=True, exist_ok=True)
-        for skill_dir in sorted(skills_src.iterdir()):
-            if not skill_dir.is_dir() or not (skill_dir / "SKILL.md").is_file():
-                continue
-            link_path = claude_skills_dir / skill_dir.name
-            if link_path.is_symlink() or link_path.exists():
-                if link_path.resolve() == skill_dir.resolve():
-                    print(f"[info] Claude skill already linked: {link_path}")
-                    continue
-                print(f"[warn] Skipping existing non-matching path: {link_path}", file=sys.stderr)
-                continue
-            link_path.symlink_to(skill_dir)
-            print(f"[ok] Linked Claude skill: {link_path} -> {skill_dir}")
-    return 0
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Build, check, and preview Markdown presentations via Dockerized engines."
@@ -628,11 +557,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_img.add_argument("--image", default=None, help="Custom image tag")
     p_img.add_argument("--no-cache", action="store_true", help="Pass --no-cache to docker build")
     p_img.set_defaults(func=cmd_build_image)
-
-    p_skills = sub.add_parser("link-skills", help="Register agentic/skills in agy and Claude Code configs")
-    p_skills.add_argument("--workspace", default=".", help="Target workspace root (default: cwd)")
-    p_skills.add_argument("--client", default="auto", choices=["auto", "agy", "claude", "all"])
-    p_skills.set_defaults(func=cmd_link_skills)
 
     return parser
 

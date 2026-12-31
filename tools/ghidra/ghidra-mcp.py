@@ -520,45 +520,16 @@ def connect_claude(server_name: str, url: str, workspace: Path, scope: str) -> N
 
 
 def link_skills(workspace: Path, client: str) -> None:
-    skills_src = AGENTIC_ROOT / "skills"
-    if not skills_src.is_dir():
-        print(f"[warn] Skills directory not found: {skills_src}", file=sys.stderr)
+    script = AGENTIC_ROOT / "scripts" / "link-skills.py"
+    if not script.is_file():
+        print(f"[warn] Skill-linking script not found: {script}", file=sys.stderr)
         return
-
-    try:
-        rel_skills = str(skills_src.relative_to(workspace))
-    except ValueError:
-        rel_skills = str(skills_src)
-
-    if client in ("agy", "all"):
-        skills_json = workspace / ".agents" / "skills.json"
-        cfg = load_json_file(skills_json)
-        entries = cfg.setdefault("entries", [])
-        if not isinstance(entries, list):
-            sys.exit(f"[error] 'entries' in {skills_json} is not a JSON array.")
-        existing_paths = {e.get("path") for e in entries if isinstance(e, dict)}
-        if rel_skills not in existing_paths:
-            entries.append({"path": rel_skills})
-            save_json_file(skills_json, cfg)
-            print(f"[ok] Registered skills in {skills_json}: {rel_skills}")
-        else:
-            print(f"[info] Skills already registered in {skills_json}: {rel_skills}")
-
-    if client in ("claude", "all"):
-        claude_skills_dir = workspace / ".claude" / "skills"
-        claude_skills_dir.mkdir(parents=True, exist_ok=True)
-        for skill_dir in sorted(skills_src.iterdir()):
-            if not skill_dir.is_dir() or not (skill_dir / "SKILL.md").is_file():
-                continue
-            target_link = claude_skills_dir / skill_dir.name
-            if target_link.is_symlink() or target_link.exists():
-                if target_link.resolve() == skill_dir.resolve():
-                    print(f"[info] Claude skill link already exists: {target_link}")
-                    continue
-                print(f"[warn] Skipping existing non-matching path: {target_link}", file=sys.stderr)
-                continue
-            target_link.symlink_to(skill_dir)
-            print(f"[ok] Linked Claude skill: {target_link} -> {skill_dir}")
+    res = subprocess.run(
+        [sys.executable, str(script), "--workspace", str(workspace), "--client", client],
+        check=False,
+    )
+    if res.returncode != 0:
+        sys.exit(res.returncode)
 
 
 def detect_clients() -> list[str]:

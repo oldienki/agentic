@@ -32,8 +32,12 @@ publish-presentation-image:
     git-docker-publish {{presentation_marp_image}}
 
 # Link all agentic skills into detected agy/claude clients
-link-skills workspace="..":
-    python3 tools/presentation/presentation.py link-skills --workspace {{workspace}} --client auto
+link-skills workspace=".." client="auto":
+    python3 scripts/link-skills.py --workspace {{workspace}} --client {{client}}
+
+# Run shared script unit tests
+test-scripts:
+    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -v
 
 # Run presentation tooling unit tests
 test-presentation:

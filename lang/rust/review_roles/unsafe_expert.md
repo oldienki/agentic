@@ -150,7 +150,7 @@ pub unsafe fn write_to_buffer(ptr: *mut u8, len: usize, value: u8) {
 }
 ```
 
-## Severity Assessment Criteria for Unsafe Soundness
+### Severity Assessment Criteria for Unsafe Soundness
 - `CRITICAL`: Guaranteed or highly likely Undefined Behavior (e.g., aliased &mut, unaligned direct dereference, panic across FFI, reading invalid enum discriminants, memory leaks/double-frees in FFI bindings).
 - `WARNING`: Missing // SAFETY: rationale on unsafe blocks, missing #[repr(C)] on structs used in FFI, or using raw pointer casts where safe alternatives exist (e.g., bytemuck or zerocopy).
 - `NITPICK`: Safety comments present but lacking explicit detail on caller preconditions, or using ptr.offset(i) instead of ptr.add(i).

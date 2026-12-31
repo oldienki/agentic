@@ -14,7 +14,7 @@ This README is an overview. Each workflow file is the single source of its own r
 | Architecture proposal | [PROPOSAL.md](PROPOSAL.md) | Turn one roadmap slice into a concrete, self-contained change specification. |
 | Proposal validation | [VALIDATE.md](VALIDATE.md) | Check a proposal against the live codebase before planning. |
 | Implementation | [WORKFLOW.md](WORKFLOW.md) | Change tiers (Trivial, Minor, Standard), plans, Triad tests, gates, atomic commits, change review, archival. |
-| Code review | `lang/<lang>/REVIEW.md`, [REVIEW_AGENTS.md](REVIEW_AGENTS.md) | Multi-pass, role-based review of a diff; optional parallel mode with one sub-agent per role. |
+| Code review | [REVIEW.md](REVIEW.md), `lang/<lang>/REVIEW.md`, [REVIEW_AGENTS.md](REVIEW_AGENTS.md) | Multi-pass, role-based review of a diff; optional parallel mode with one sub-agent per role. |
 | Architecture extraction | [REARCHITECT.md](REARCHITECT.md) | Build and update `docs/ARCHITECTURE.md` from the code. |
 | Writing style | [STYLE.md](STYLE.md) | ASD-STE100-inspired rules for AI-facing documents; reference rules for proposals. |
 | Human articles | [ARTICLE.md](ARTICLE.md) | Readable topic articles grounded in code. |
@@ -40,8 +40,7 @@ Without a review file, Phase 5 uses the Baseline Change Review Checklist in `WOR
 Without a workflow file, the agent asks the user for the format, test, lint, and dependency-check commands.
 `lang/<lang>/notes/` stores durable language learnings.
 
-To add a review role, create a file in `lang/<lang>/review_roles/` with the sections Persona & Mindset, Inspection Checklist, Anti-Patterns, Best Practices, and Severity Criteria.
-Then add a row to that language's `REVIEW.md` Stage 1 table and a line to Step 2.1.
+To add a review role, follow the heading schema in [REVIEW.md](REVIEW.md) (`## Role Guideline: <Name>` with five `###` subsections), then add a row to that language's `REVIEW.md` Stage 1 table and Step 2.1 map.
 
 ## Setup
 

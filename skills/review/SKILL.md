@@ -10,7 +10,7 @@ description: >-
 
 # Role-Based Code Review Skill
 
-Follow the review workflow for each language in the diff: [Rust](../../lang/rust/REVIEW.md), [F#](../../lang/fs/REVIEW.md), [Python](../../lang/python/REVIEW.md), [Bash/POSIX sh](../../lang/bash/REVIEW.md). For languages without a `REVIEW.md`, use the Baseline Change Review Checklist in [WORKFLOW.md](../../WORKFLOW.md) Phase 5.2.
+Follow the canonical review workflow in [REVIEW.md](../../REVIEW.md) paired with the language supplement for each language in the diff: [Rust](../../lang/rust/REVIEW.md), [F#](../../lang/fs/REVIEW.md), [Python](../../lang/python/REVIEW.md), [Bash/POSIX sh](../../lang/bash/REVIEW.md). For languages without a supplement, use the Baseline Change Review Checklist in [WORKFLOW.md](../../WORKFLOW.md) Phase 5.2.
 
 ## Quick Execution Checklist
 

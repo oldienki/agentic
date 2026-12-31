@@ -361,8 +361,8 @@ Exclude every out-of-plan Trivial commit listed in Discovered Gotchas & Constrai
 
 Select the review depth based on the Change Tier and available language review guides:
 - **Standard change plans and all High-Risk Category plans:**
-  - If `agentic/lang/<lang>/REVIEW.md` exists for the modified language, execute that multi-pass role-based review workflow against `<base_commit>..HEAD`.
-  - If the diff spans several languages, create one combined review plan. Route each file by its own language's `REVIEW.md`, and review files in a language without a `REVIEW.md` with the Baseline Change Review Checklist.
+  - If `agentic/lang/<lang>/REVIEW.md` exists for the modified language, execute [REVIEW.md](REVIEW.md) paired with that language supplement against `<base_commit>..HEAD`.
+  - If the diff spans several languages, create one combined review plan per [REVIEW.md](REVIEW.md). Route each file by its own language's supplement, and review files in a language without a supplement with the Baseline Change Review Checklist.
   - For a large diff, propose the parallel role-agent mode in [REVIEW_AGENTS.md](REVIEW_AGENTS.md). Use it only with the user's approval.
   - Otherwise, review `<base_commit>..HEAD` using the Baseline Change Review Checklist below.
 - **Minor change plans** (`normal` risk, single file, at most 50 lines):

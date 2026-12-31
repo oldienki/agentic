@@ -1,6 +1,6 @@
 # REVIEW_AGENTS.md — Parallel Role Agents for Code Review
 
-This document defines an optional execution mode for Stage 2 of every `lang/<lang>/REVIEW.md` workflow.
+This document defines an optional execution mode for Stage 2 of [REVIEW.md](REVIEW.md) and its language supplements (`lang/<lang>/REVIEW.md`).
 In this mode, one sub-agent per role reviews the code in a fresh context, in parallel.
 Stages 1 and 3 do not change. The default mode stays sequential.
 
@@ -39,7 +39,7 @@ Start all role agents at the same time when the client allows it.
 2. **Brief each role agent** with the Role Agent Brief below. Give each agent only:
    - its role file path and its tasks from `REVIEW_PLAN.md`;
    - the review range and the code regions of its tasks;
-   - the paths of `docs/NOTES.md`, the language `REVIEW.md`, and its output file.
+   - the paths of `docs/NOTES.md`, `agentic/REVIEW.md`, the language `lang/<lang>/REVIEW.md`, and its output file.
    Do not pass your own hypotheses, suspected defects, or other roles' findings. An agent that receives a hypothesis tends to confirm it.
 3. **Wait for every agent.** Do not review the same tasks yourself while the agents run.
 4. **Handle failures:** If an agent fails or returns no findings file, start it once more with the same brief. If it fails again, execute that role's tasks sequentially yourself and record the fallback.
@@ -58,7 +58,7 @@ You are the <Role Name> in a role-based code review. Work alone; other roles rev
 
 Read first:
 1. <path to role file> — adopt its persona, checklist, anti-patterns, best practices, and severity criteria.
-2. <path to lang/<lang>/REVIEW.md> — Stage 2 rules and the findings template.
+2. agentic/REVIEW.md and <path to lang/<lang>/REVIEW.md> — Stage 2 rules, findings template, and safe Step 2.4 checks.
 3. docs/NOTES.md (if present) — project constraints your role must enforce.
 
 Review range: <base_commit>..<head_commit>

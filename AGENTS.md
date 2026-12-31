@@ -25,7 +25,7 @@ Default lifecycle: **Sketch** (`SKETCH.md`) → **Proposal** (`PROPOSAL.md`) →
 | Architecture Change Proposal | `agentic/PROPOSAL.md` | `agentic/skills/proposal/SKILL.md` (`proposal`) |
 | Proposal Validation / Pre-Plan Check | `agentic/VALIDATE.md` | `agentic/skills/validate/SKILL.md` (`validate`) |
 | Feature Implementation / Bug Fix / Refactoring | `agentic/WORKFLOW.md` | `agentic/skills/implement/SKILL.md` (`implement`) |
-| Code Review / PR Audit / Diff Inspection | `agentic/lang/<lang>/REVIEW.md` (`rust`, `fs`, `python`, `bash`; optional parallel role agents: `agentic/REVIEW_AGENTS.md`) or `WORKFLOW.md` Phase 5.2 | `agentic/skills/review/SKILL.md` (`review`) |
+| Code Review / PR Audit / Diff Inspection | `agentic/REVIEW.md` + `agentic/lang/<lang>/REVIEW.md` (`rust`, `fs`, `python`, `bash`; optional parallel role agents: `agentic/REVIEW_AGENTS.md`) or `WORKFLOW.md` Phase 5.2 | `agentic/skills/review/SKILL.md` (`review`) |
 | Architecture Extraction / System Map | `agentic/REARCHITECT.md` | `agentic/skills/re-architect/SKILL.md` (`re-architect`; optional `ghidra`) |
 | Human-Facing Documentation / Technical Article | `agentic/ARTICLE.md` | `agentic/skills/article/SKILL.md` (`article`) |
 | Version / Revision History | `agentic/REVISION.md` | — |

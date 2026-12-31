@@ -20,7 +20,7 @@ The review process MUST NOT be executed in a single broad pass. Instead, it oper
 ## STAGE 1: Review Plan Generation (`REVIEW_PLAN.md`)
 
 1. Inspect the provided `git diff` or changed files in the workspace.
-2. Create a `REVIEW_PLAN.md` file in the workspace root.
+2. Create a `REVIEW_PLAN.md` file in `project/reviews/<review_name>/`: the plan name under [WORKFLOW.md](../../WORKFLOW.md) Phase 5, or `<branch>_<short_hash>` for a standalone review. Write `INTERMEDIATE_REVIEW.md` and `FINAL_REVIEW.md` to the same directory. Git does not track `project/`.
 3. Deconstruct the changes into targeted, domain-specific tasks.
 4. **Assign a Specific Role** to each task based on the following heuristics:
 
@@ -56,6 +56,8 @@ If the diff exceeds **20 files**, group related files into sub-tasks per module 
 ## STAGE 2: Incremental Role Execution (`INTERMEDIATE_REVIEW.md`)
 
 Execute tasks from `REVIEW_PLAN.md` ONE BY ONE. Do not analyze multiple tasks simultaneously.
+
+> **Parallel mode (optional):** With the user's approval, run this stage with one sub-agent per role as defined in [REVIEW_AGENTS.md](../../REVIEW_AGENTS.md). Stages 1 and 3 stay the same.
 
 For each task:
 

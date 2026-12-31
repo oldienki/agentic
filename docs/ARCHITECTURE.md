@@ -1,4 +1,4 @@
-<!-- Generated: 2026-12-31 | Base commit: 38d2548 -->
+<!-- Generated: 2026-12-31 | Base commit: 5640a9c -->
 
 # Project Architecture: Agentic Workflow Framework
 
@@ -59,7 +59,7 @@ The repository splits into six functional areas under `agentic/`:
 - **Client skills (`skills/<name>/SKILL.md`):** Discoverable skill descriptors for `agy` and Claude Code pointing to core workflows.
 - **Host scripts (`scripts/`):** `agentic-lint.py` validates workflow documents and proposal validation freshness; `link-skills.py` registers skills into `.agents/skills.json` and `.claude/skills/`.
 - **Dockerized tools (`tools/`):** `presentation/` (Marp + Mermaid + Chromium), `deepdive/` (Kokoro/Piper ONNX TTS + FFmpeg), and `ghidra/` (headless `pyghidra-mcp` Streamable HTTP backend + helper scripts).
-- **Task runner & CI (`Justfile`, `.github/workflows/`):** Local test and image recipes plus GitHub Actions workflows that build and publish Docker images to GHCR.
+- **Task runner & CI (`Justfile`, `.github/workflows/`):** Local test and image recipes plus GitHub Actions workflows for unit tests + strict document linting (`ci.yml`) and GHCR Docker image publishing (`deepdive-engines.yml`, `ghidra-mcp.yml`, `presentation-marp.yml`).
 
 ```mermaid
 flowchart TD
@@ -153,11 +153,7 @@ sequenceDiagram
 
 ## 7. Architectural Debt & Bottlenecks
 
-- **Validation path extraction misses `file:line` citations:** `scripts/agentic-lint.py:309` splits on `#` and `::` but not `:`, silently dropping `path/to/file.py:42` references during staleness checks.
-- **Minor vs. Standard plan detection heuristic:** `scripts/agentic-lint.py:402` infers Standard tier from `high` risk or presence of `## Scope`, silently treating a Standard plan missing `Scope` as Minor.
-- **Ghidra export path and MCP tool name drift:** `tools/ghidra/ghidra-mcp.py:114` and `:593` default to `docs/re-exports`, while `AGENTS.md:51`, `REARCHITECT.md:21`, `GHIDRA.md:133`, and `skills/ghidra/SKILL.md:19` cite `re-exports/`. `GHIDRA.md:66` names `list_binaries` instead of `list_project_binaries`.
-- **Duplicated review workflows and drift:** `lang/rust/REVIEW.md` and `lang/fs/REVIEW.md` lack `Range`, `docs/NOTES.md`, multi-language routing, and Phase 5 copy instructions present in `lang/python/REVIEW.md` and `lang/bash/REVIEW.md`, and both end with unclosed code fences (`:170`).
+- **Duplicated review workflows and drift:** `lang/rust/REVIEW.md` and `lang/fs/REVIEW.md` lack `Range`, `docs/NOTES.md`, multi-language routing, and Phase 5 copy instructions present in `lang/python/REVIEW.md` and `lang/bash/REVIEW.md`.
 - **Contradictory relative link base:** `templates/*.md`, `WORKFLOW.md:178`, `PROPOSAL.md:18`, and `SKETCH.md:28` use repo-root-relative links (broken in Markdown viewers), whereas `ARTICLE.md:33` and `GHIDRA.md:133` use file-relative links.
-- **Missing CI test workflow and `ghidra-mcp.yml` branch mismatch:** `.github/workflows/ghidra-mcp.yml:5` triggers only on `main` while the default branch is `master`; no workflow runs `just test`.
-- **Tooling hardening gaps:** `ghidra-mcp.py` runs containers as root (no `--user`), `presentation.py` and `deepdive.py` omit subprocess timeouts, `Justfile` depends on undocumented `git-docker-publish`, and `agentic/` lacks `.gitignore`.
+- **Tooling hardening gaps:** `ghidra-mcp.py` runs containers as root (no `--user`), `presentation.py` and `deepdive.py` omit subprocess timeouts, and `Justfile` depends on undocumented `git-docker-publish`.
 - **Language and skill gaps:** `lang/python/` lacks `PYTHON_ARCHITECT.md`; `lang/go/` lacks `GO_ARCHITECT.md` and `REVIEW.md`; `REVISION.md` and `REQUEST.md` lack skills.

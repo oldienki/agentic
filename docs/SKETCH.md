@@ -83,7 +83,7 @@ flowchart TD
 
 Each slice becomes one concrete proposal under `agentic/PROPOSAL.md`, validated via `agentic/VALIDATE.md` before implementation.
 
-1. **Correctness, CI, and Repository Hygiene** *(planned)*:
+1. **Correctness, CI, and Repository Hygiene** *(implemented: `a7a92eb`, `07de575`, `f36482d`, `5640a9c`)*:
    - Fix `agentic-lint.py` bugs (`file:line` path extraction in validation freshness; explicit `Tier` detection for Minor vs. Standard plans).
    - Align Ghidra documentation on `docs/re-exports/` and the actual MCP tool name `list_project_binaries`.
    - Fix unclosed code fences in `lang/rust/REVIEW.md` and `lang/fs/REVIEW.md`, and fix the unquoted image link in `PRESENTATION.md`.

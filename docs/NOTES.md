@@ -8,7 +8,7 @@ Rules in this file take precedence over generic defaults in `lang/<lang>/<LANG>_
 - **Python environment:** All scripts under `scripts/` and `tools/` use Python 3.11+ standard library only. The repository has no `pyproject.toml`, `setup.cfg`, or `setup.py`. Skip `venv`, `pip install -e`, `python -m build`, and `pip check`.
 - **Verification commands:** Replace generic Python workflow commands with:
   - Fast gate (scripts or single tool): `just -f Justfile test-scripts`, `test-presentation`, `test-deepdive`, or `test-ghidra`.
-  - Dependency gate and Final gate: `just -f Justfile test` (runs all four `unittest` suites with `PYTHONDONTWRITEBYTECODE=1`, no Docker required) plus `python3 scripts/agentic-lint.py check --root . --strict`.
+  - Dependency gate and Final gate: `just -f Justfile test` (runs all four `unittest` suites with `PYTHONDONTWRITEBYTECODE=1`, no Docker required), `just -f Justfile lint-self`, and `python3 scripts/agentic-lint.py check --root . --strict`.
 - **Default branch:** `master` is the default branch. GitHub Actions workflows must include `master` in branch triggers.
 - **Proposal archive policy:** Git tracks `docs/proposals/done/`. Keep implemented proposals under `docs/proposals/done/` to preserve framework history.
 

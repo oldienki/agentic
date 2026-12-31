@@ -34,3 +34,6 @@ jobs:
 
       - name: Lint workflow documents
         run: python3 scripts/agentic-lint.py check --root . --strict
+
+      - name: Self-lint agentic framework
+        run: python3 scripts/agentic-lint.py check --self --strict

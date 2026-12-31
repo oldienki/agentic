@@ -39,6 +39,10 @@ link-skills workspace=".." client="auto":
 lint-docs workspace=".." *args="":
     python3 scripts/agentic-lint.py check --root {{workspace}} {{args}}
 
+# Self-check the agentic/ framework repository (links, fences, skills, review roles, templates)
+lint-self *args="":
+    python3 scripts/agentic-lint.py check --self --strict {{args}}
+
 # Run every unit test suite (scripts, presentation, deepdive, ghidra); no Docker required
 test: test-scripts test-presentation test-deepdive test-ghidra
 

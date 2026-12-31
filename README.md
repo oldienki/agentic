@@ -65,7 +65,8 @@ Keep `AGENTS.md` generic. Put every project-specific rule in `docs/NOTES.md`.
 
 | Tool | Command | Purpose |
 | :--- | :--- | :--- |
-| Document lint | `just -f agentic/Justfile lint-docs` | Checks plans, proposals, sketches, validation freshness, and documentation links to proposals. |
+| Document lint | `just -f agentic/Justfile lint-docs` | Checks plans, proposals, sketches, architecture freshness, upstream requests, validation freshness, and doc links (`--format json` supported). |
+| Framework self-lint | `just -f agentic/Justfile lint-self` | Verifies internal links, code fences, skill frontmatter and registration, review role schemas, and template parity in `agentic/`. |
 | Skill linking | `just -f agentic/Justfile link-skills` | Links `skills/*` into `.claude/skills/` and `.agents/skills.json`. |
 | Presentations | `tools/presentation/presentation.py` | `check`, `preview`, `build` for decks under `docs/presentations/`. |
 | Deep Dives | `tools/deepdive/deepdive.py` | `check`, `preview`, `build` for episodes under `docs/deepdives/`. |

@@ -21,6 +21,8 @@ ENGINES_DIR = SCRIPT_DIR / "engines"
 DEFAULT_PRESENTATIONS_REL = Path("docs/presentations")
 DEFAULT_CACHE_REL = Path(".cache/presentation")
 SUPPORTED_FORMATS = {"pdf", "html", "pptx"}
+DEFAULT_DOCKER_TIMEOUT = 600
+TIMEOUT_ENV_VAR = "PRESENTATION_DOCKER_TIMEOUT"
 
 DOC_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]*$")
 
@@ -133,6 +135,22 @@ def container_rel_path(path: Path, project_root: Path) -> str:
     return f"/workspace/repo/{rel.as_posix()}"
 
 
+def resolve_docker_timeout(cli_timeout: int | None) -> int | None:
+    raw = cli_timeout
+    if raw is None:
+        env_val = os.environ.get(TIMEOUT_ENV_VAR)
+        if env_val is not None and env_val.strip():
+            try:
+                raw = int(env_val.strip())
+            except ValueError:
+                sys.exit(f"[error] Invalid {TIMEOUT_ENV_VAR}='{env_val}'; expected non-negative integer seconds.")
+        else:
+            raw = DEFAULT_DOCKER_TIMEOUT
+    if raw < 0:
+        sys.exit(f"[error] Invalid --timeout {raw}; expected non-negative integer seconds (0 disables).")
+    return None if raw == 0 else raw
+
+
 def run_engine_container(
     engine: EngineSpec,
     project_root: Path,
@@ -142,6 +160,7 @@ def run_engine_container(
     image_override: str | None = None,
     port_publish: int | None = None,
     interactive: bool = False,
+    timeout: int | None = DEFAULT_DOCKER_TIMEOUT,
 ) -> int:
     ensure_docker()
     image = image_override or engine.default_image
@@ -186,7 +205,15 @@ def run_engine_container(
     )
     cmd.extend(runner_args)
 
-    res = subprocess.run(cmd)
+    try:
+        res = subprocess.run(cmd, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        print(
+            f"[error] Presentation engine '{engine.name}' timed out after {timeout}s. "
+            "Pass --timeout <seconds> (or 0 to disable).",
+            file=sys.stderr,
+        )
+        return 124
     return res.returncode
 
 
@@ -380,6 +407,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         manifest_path,
         runner_args,
         image_override=args.image,
+        timeout=resolve_docker_timeout(args.timeout),
     )
 
 
@@ -401,6 +429,7 @@ def cmd_preview(args: argparse.Namespace) -> int:
         manifest_path,
         runner_args,
         image_override=args.image,
+        timeout=resolve_docker_timeout(args.timeout),
     )
 
 
@@ -435,6 +464,7 @@ def cmd_build(args: argparse.Namespace) -> int:
             mf,
             runner_args,
             image_override=args.image,
+            timeout=resolve_docker_timeout(args.timeout),
         )
         if res != 0:
             rc = res
@@ -459,6 +489,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
         image_override=args.image,
         port_publish=args.port,
         interactive=sys.stdin.isatty(),
+        timeout=None,
     )
 
 
@@ -524,6 +555,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_check.add_argument("--static-only", action="store_true", help="Run host-only static lint without Docker")
     p_check.add_argument("--strict", action="store_true", help="Treat warnings as errors")
     p_check.add_argument("--image", default=None, help="Override engine Docker image")
+    p_check.add_argument("--timeout", type=int, default=None, help="Docker timeout in seconds (0 disables)")
     p_check.set_defaults(func=cmd_check)
 
     p_prev = sub.add_parser("preview", help="Render slides to PNG images in .cache/presentation/ for visual review")
@@ -532,6 +564,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_prev.add_argument("--variant", default=None, help="Optional variant defined in Presentation.toml")
     p_prev.add_argument("--segment", default=None, help="Render only a single segment file (fast iteration)")
     p_prev.add_argument("--image", default=None, help="Override engine Docker image")
+    p_prev.add_argument("--timeout", type=int, default=None, help="Docker timeout in seconds (0 disables)")
     p_prev.set_defaults(func=cmd_preview)
 
     p_build = sub.add_parser("build", help="Build final read-only outputs into docs/presentations/<doc-name>.<ext>")
@@ -542,6 +575,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_build.add_argument("--formats", default=None, help="Override comma-separated formats (pdf,html,pptx)")
     p_build.add_argument("--force", action="store_true", help="Rebuild even if input hash is unchanged")
     p_build.add_argument("--image", default=None, help="Override engine Docker image")
+    p_build.add_argument("--timeout", type=int, default=None, help="Docker timeout in seconds (0 disables)")
     p_build.set_defaults(func=cmd_build)
 
     p_watch = sub.add_parser("watch", help="Run live preview server on localhost")

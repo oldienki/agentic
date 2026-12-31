@@ -287,6 +287,32 @@ class TestHostCLI(unittest.TestCase):
         self.assertIn("marp", engines)
         self.assertTrue((engines["marp"].dockerfile_dir / "Dockerfile").is_file())
 
+    def test_docker_timeout_resolution_and_expiry(self) -> None:
+        import contextlib, io, os, subprocess
+        from unittest import mock
+
+        self.assertEqual(cli.resolve_docker_timeout(45), 45)
+        self.assertIsNone(cli.resolve_docker_timeout(0))
+        with mock.patch.dict(os.environ, {"PRESENTATION_DOCKER_TIMEOUT": "120"}):
+            self.assertEqual(cli.resolve_docker_timeout(None), 120)
+        with self.assertRaises(SystemExit):
+            cli.resolve_docker_timeout(-5)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cli.main(["init", "tdeck", "--project-root", tmp, "--title", "T"])
+            mf = Path(tmp) / "docs" / "presentations" / "src" / "tdeck" / "Presentation.toml"
+            eng = cli.discover_engines()["marp"]
+            err = io.StringIO()
+            with (
+                mock.patch.object(cli, "ensure_docker"),
+                mock.patch.object(cli, "image_exists", return_value=True),
+                mock.patch.object(cli.subprocess, "run", side_effect=subprocess.TimeoutExpired(["docker"], 10)),
+                contextlib.redirect_stderr(err),
+            ):
+                rc = cli.run_engine_container(eng, Path(tmp), mf, ["--action", "build"], timeout=10)
+            self.assertEqual(rc, 124)
+            self.assertIn("timed out after 10s", err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

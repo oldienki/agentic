@@ -182,6 +182,32 @@ class TestHostCLI(unittest.TestCase):
         self.assertIn("kokoro", engines)
         self.assertIn("piper", engines)
 
+    def test_docker_timeout_resolution_and_expiry(self) -> None:
+        import contextlib, io, os, subprocess
+        from unittest import mock
+
+        self.assertEqual(cli.resolve_docker_timeout(90), 90)
+        self.assertIsNone(cli.resolve_docker_timeout(0))
+        with mock.patch.dict(os.environ, {"DEEPDIVE_DOCKER_TIMEOUT": "300"}):
+            self.assertEqual(cli.resolve_docker_timeout(None), 300)
+        with self.assertRaises(SystemExit):
+            cli.resolve_docker_timeout(-1)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cli.main(["init", "tdiv", "--project-root", tmp, "--title", "T"])
+            mf = Path(tmp) / "docs" / "deepdives" / "src" / "tdiv" / "DeepDive.toml"
+            eng = cli.discover_engines()["kokoro"]
+            err = io.StringIO()
+            with (
+                mock.patch.object(cli, "ensure_docker"),
+                mock.patch.object(cli, "image_exists", return_value=True),
+                mock.patch.object(cli.subprocess, "run", side_effect=subprocess.TimeoutExpired(["docker"], 15)),
+                contextlib.redirect_stderr(err),
+            ):
+                rc = cli.run_engine_container(eng, Path(tmp), mf, ["--action", "build"], timeout=15)
+            self.assertEqual(rc, 124)
+            self.assertIn("timed out after 15s", err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

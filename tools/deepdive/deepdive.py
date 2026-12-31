@@ -22,6 +22,8 @@ DEFAULT_SRC_REL = Path("docs/deepdives/src")
 DEFAULT_OUTPUT_REL = Path("output/deepdives")
 DEFAULT_CACHE_REL = Path(".cache/deepdive")
 SUPPORTED_FORMATS = {"mp3", "opus", "wav", "mp4"}
+DEFAULT_DOCKER_TIMEOUT = 1800
+TIMEOUT_ENV_VAR = "DEEPDIVE_DOCKER_TIMEOUT"
 
 SLUG_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]*$")
 
@@ -195,6 +197,22 @@ def container_rel_path(path: Path, project_root: Path) -> str:
     return f"/workspace/repo/{rel.as_posix()}"
 
 
+def resolve_docker_timeout(cli_timeout: int | None) -> int | None:
+    raw = cli_timeout
+    if raw is None:
+        env_val = os.environ.get(TIMEOUT_ENV_VAR)
+        if env_val is not None and env_val.strip():
+            try:
+                raw = int(env_val.strip())
+            except ValueError:
+                sys.exit(f"[error] Invalid {TIMEOUT_ENV_VAR}='{env_val}'; expected non-negative integer seconds.")
+        else:
+            raw = DEFAULT_DOCKER_TIMEOUT
+    if raw < 0:
+        sys.exit(f"[error] Invalid --timeout {raw}; expected non-negative integer seconds (0 disables).")
+    return None if raw == 0 else raw
+
+
 def run_engine_container(
     engine: EngineSpec,
     project_root: Path,
@@ -202,6 +220,7 @@ def run_engine_container(
     runner_args: list[str],
     *,
     image_override: str | None = None,
+    timeout: int | None = DEFAULT_DOCKER_TIMEOUT,
 ) -> int:
     ensure_docker()
     image = image_override or engine.default_image
@@ -242,7 +261,15 @@ def run_engine_container(
     )
     cmd.extend(runner_args)
 
-    res = subprocess.run(cmd)
+    try:
+        res = subprocess.run(cmd, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        print(
+            f"[error] DeepDive engine '{engine.name}' timed out after {timeout}s. "
+            "Pass --timeout <seconds> (or 0 to disable).",
+            file=sys.stderr,
+        )
+        return 124
     return res.returncode
 
 
@@ -416,6 +443,7 @@ def cmd_preview(args: argparse.Namespace) -> int:
         manifest_path,
         runner_args,
         image_override=args.image,
+        timeout=resolve_docker_timeout(args.timeout),
     )
 
 
@@ -458,6 +486,7 @@ def cmd_build(args: argparse.Namespace) -> int:
             mf,
             runner_args,
             image_override=args.image,
+            timeout=resolve_docker_timeout(args.timeout),
         )
         if res != 0:
             rc = res
@@ -531,6 +560,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_prev.add_argument("--segment", default=None, help="Synthesize only a single segment")
     p_prev.add_argument("--formats", default=None, help="Override preview format (e.g. mp3,mp4)")
     p_prev.add_argument("--image", default=None, help="Override engine Docker image")
+    p_prev.add_argument("--timeout", type=int, default=None, help="Docker timeout in seconds (0 disables)")
     p_prev.set_defaults(func=cmd_preview)
 
     p_build = sub.add_parser("build", help="Synthesize final audio/video into output/deepdives/<slug>.<ext>")
@@ -540,6 +570,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_build.add_argument("--formats", default=None, help="Override comma-separated formats (mp3,opus,wav,mp4)")
     p_build.add_argument("--force", action="store_true", help="Rebuild even if inputs hash matches")
     p_build.add_argument("--image", default=None, help="Override engine Docker image")
+    p_build.add_argument("--timeout", type=int, default=None, help="Docker timeout in seconds (0 disables)")
     p_build.set_defaults(func=cmd_build)
 
     p_img = sub.add_parser("build-image", help="Build the Docker image for a local TTS engine")

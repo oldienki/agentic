@@ -112,3 +112,8 @@ Execute via `agentic/WORKFLOW.md` (Standard change plan in `project/PLAN_linter_
 ## 9. Open Questions
 
 None.
+
+## Validation Record
+
+- **Validated:** 2026-12-31 @ `4bf68be` (body `sha256:d4dd99048f0f`)
+- **Findings:** 0 critical, 0 warning, 0 note — validated clean (verified `agentic-lint.py`, `test_agentic_lint.py` `TestHappyPath` fixture, `Justfile`, `ci.yml`, `REQUEST.md` sections, and `REVIEW.md` role schema).

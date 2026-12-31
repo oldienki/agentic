@@ -56,6 +56,12 @@ def ensure_docker() -> None:
         sys.exit("[error] 'docker' binary not found in PATH.")
 
 
+def docker_user_args() -> list[str]:
+    if hasattr(os, "getuid") and hasattr(os, "getgid"):
+        return ["--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp"]
+    return ["-e", "HOME=/tmp"]
+
+
 def load_json_file(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
@@ -213,6 +219,7 @@ def cmd_up(args: argparse.Namespace) -> int:
         cfg.container_name,
         "--restart",
         "unless-stopped",
+        *docker_user_args(),
         "-p",
         f"127.0.0.1:{cfg.port}:8000",
         "-v",
@@ -331,6 +338,7 @@ def run_helper_with_lock_guard(
             "docker",
             "run",
             "--rm",
+            *docker_user_args(),
             "--entrypoint",
             "python3",
             *mounts,
@@ -497,12 +505,24 @@ def cmd_export(args: argparse.Namespace) -> int:
     )
 
 
+def warn_if_overwriting_url(cfg_path: Path, server_name: str, existing: Any, new_url: str) -> None:
+    if isinstance(existing, dict):
+        old_url = existing.get("url")
+        if old_url and old_url != new_url:
+            print(
+                f"[warn] Overwriting global MCP server '{server_name}' in {cfg_path} "
+                f"({old_url} -> {new_url}). Pass --server-name and --port to isolate multiple projects.",
+                file=sys.stderr,
+            )
+
+
 def connect_agy(server_name: str, url: str) -> None:
     cfg_path = Path.home() / ".gemini" / "config" / "mcp_config.json"
     cfg = load_json_file(cfg_path)
     servers = cfg.setdefault("mcpServers", {})
     if not isinstance(servers, dict):
         sys.exit(f"[error] 'mcpServers' in {cfg_path} is not a JSON object.")
+    warn_if_overwriting_url(cfg_path, server_name, servers.get(server_name), url)
     servers[server_name] = {"url": url}
     save_json_file(cfg_path, cfg)
     print(f"[ok] Updated agy MCP config: {cfg_path} ({server_name} -> {url})")
@@ -514,6 +534,8 @@ def connect_claude(server_name: str, url: str, workspace: Path, scope: str) -> N
     servers = cfg.setdefault("mcpServers", {})
     if not isinstance(servers, dict):
         sys.exit(f"[error] 'mcpServers' in {cfg_path} is not a JSON object.")
+    if scope == "user":
+        warn_if_overwriting_url(cfg_path, server_name, servers.get(server_name), url)
     servers[server_name] = {"type": "http", "url": url}
     save_json_file(cfg_path, cfg)
     print(f"[ok] Updated Claude MCP config: {cfg_path} ({server_name} -> {url})")

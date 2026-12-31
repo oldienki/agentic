@@ -15,6 +15,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -125,6 +126,9 @@ class TestHostHappyPath(ProjectTestCase):
         self.assertEqual(rc, 0)
         [cmd] = docker.by_prefix("docker", "run")
         self.assertIn("127.0.0.1:8123:8000", cmd)
+        self.assertIn("HOME=/tmp", cmd)
+        if hasattr(os, "getuid") and hasattr(os, "getgid"):
+            self.assertIn(f"{os.getuid()}:{os.getgid()}", cmd)
         mounts = mount_values(cmd)
         sdk = (self.root / "sdk").resolve()
         self.assertIn(f"{self.root.resolve()}:/workspace/repo:ro", mounts)
@@ -149,6 +153,9 @@ class TestHostHappyPath(ProjectTestCase):
         self.assertEqual([c[:2] for c in docker.commands if c[1] in ("stop", "start")],
                          [["docker", "stop"], ["docker", "start"]])
         [helper] = [c for c in docker.commands if "--rm" in c]
+        self.assertIn("HOME=/tmp", helper)
+        if hasattr(os, "getuid") and hasattr(os, "getgid"):
+            self.assertIn(f"{os.getuid()}:{os.getgid()}", helper)
         self.assertIn("/opt/agentic-ghidra/scripts/import_binary.py", helper)
         self.assertEqual(helper[helper.index("--source-label") + 1], "lib/libx.so")
         self.assertIn("--no-analyze", helper)
@@ -179,6 +186,21 @@ class TestHostHappyPath(ProjectTestCase):
             cli.cmd_connect(parse("connect", "--project-root", str(self.root), "--client", "agy", "--url", "http://h:1/mcp"))
         cfg = json.loads((home / ".gemini" / "config" / "mcp_config.json").read_text())
         self.assertEqual(cfg["mcpServers"]["ghidra"], {"url": "http://h:1/mcp"})
+
+    def test_connect_agy_warns_only_when_overwriting_different_url(self) -> None:
+        home = Path(self._tmp.name) / "home"
+        with mock.patch.object(cli.Path, "home", return_value=home):
+            err_same = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err_same):
+                cli.cmd_connect(parse("connect", "--project-root", str(self.root), "--client", "agy", "--url", "http://h:1/mcp"))
+                cli.cmd_connect(parse("connect", "--project-root", str(self.root), "--client", "agy", "--url", "http://h:1/mcp"))
+            self.assertEqual(err_same.getvalue(), "")
+
+            err_diff = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err_diff):
+                cli.cmd_connect(parse("connect", "--project-root", str(self.root), "--client", "agy", "--url", "http://h:2/mcp"))
+            self.assertIn("Overwriting global MCP server 'ghidra'", err_diff.getvalue())
+            self.assertIn("--server-name", err_diff.getvalue())
 
 
 # --------------------------------------------------------------------------- host CLI: edge cases

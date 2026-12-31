@@ -5,7 +5,7 @@
 - **Author:** Alexey Sudachan & Antigravity
 - **Created:** 2026-12-31
 - **Updated:** 2026-12-31
-- **Status:** active
+- **Status:** realized
 
 ## 1. Vision and Goals
 
@@ -106,7 +106,7 @@ Each slice becomes one concrete proposal under `agentic/PROPOSAL.md`, validated 
    - Add configurable subprocess timeouts to Docker runs in `presentation.py` and `deepdive.py`.
    - Remove the undocumented `git-docker-publish` dependency and hardcoded DeepDive image tags from `Justfile`.
    - Add `--prune` stale-symlink cleanup to `link-skills.py` and introduce an idempotent `bootstrap` script/recipe for onboarding new host repositories.
-6. **Python and Go Language Coverage** *(planned)*:
+6. **Python and Go Language Coverage** *(implemented: `e6b3c17`, `d6ac7b0`, `5398780`)*:
    - Add `agentic/lang/python/PYTHON_ARCHITECT.md` covering package structure, typing boundaries, subprocess/async safety, and packaging layouts.
    - Add `agentic/lang/go/GO_ARCHITECT.md`, `agentic/lang/go/REVIEW.md`, and `agentic/lang/go/review_roles/` built on the unified `agentic/REVIEW.md` core.
    - Update `AGENTS.md`, `README.md`, `REARCHITECT.md`, and `skills/review/SKILL.md` to register the new guides.

@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Unit tests for agentic/scripts/agentic-lint.py (stdlib unittest)."""
+
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+SCRIPT_PATH = Path(__file__).resolve().parent.parent / "agentic-lint.py"
+
+
+def load_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+lint = load_module("agentic_lint_cli", SCRIPT_PATH)
+
+NOW = datetime(2026, 12, 31, 12, 0, tzinfo=timezone.utc)
+
+
+def proposal_text(status: str = "created", record: str = "", extra: str = "") -> str:
+    sections = "\n".join(f"## {i}. {name}\n\nText.\n" for i, name in enumerate(lint.PROPOSAL_SECTIONS, 1))
+    return (
+        "# Architecture Proposal: Demo\n\n"
+        "- **Author:** tester\n"
+        "- **Created:** 2026-12-01\n"
+        f"- **Status:** {status}\n\n"
+        f"{extra}\n{sections}\n{record}"
+    )
+
+
+def plan_text(status: str = "active", branch: str = "main", base: str = "", risk: str = "normal",
+              verification: str = "fast", updated: str = "2026-12-30T10:00:00Z", minor: bool = True) -> str:
+    names = lint.PLAN_SECTIONS_MINOR if minor else lint.PLAN_SECTIONS_STANDARD
+    sections = "\n".join(f"## {i}. {name}\n\nText.\n" for i, name in enumerate(names, 1))
+    return (
+        "> **Note:** This plan is executed according to [WORKFLOW.md](agentic/WORKFLOW.md).\n\n"
+        f"- **Branch:** `{branch}`\n"
+        f"- **Base Commit:** `{base}`\n"
+        "- **Owner:** tester\n"
+        f"- **Status:** `{status}`\n"
+        f"- **Risk Tier:** `{risk}`\n"
+        f"- **Verification Tier:** `{verification}`\n"
+        f"- **Last Update:** {updated}\n\n"
+        "# Plan: Demo\n\n"
+        f"{sections}"
+    )
+
+
+SKETCH = (
+    "# Design Sketch: Demo\n\n"
+    "- **Author:** tester\n- **Created:** 2026-12-01\n- **Updated:** 2026-12-02\n- **Status:** active\n\n"
+    + "\n".join(f"## {i}. {name}\n\nText.\n" for i, name in enumerate(lint.SKETCH_SECTIONS, 1))
+)
+
+
+class Repo:
+    """A throwaway git repository with helpers to write files and commit."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "t")
+        self.git("config", "user.email", "t@example.invalid")
+        self.git("config", "commit.gpgsign", "false")
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(["git", "-C", str(self.root), *args], check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def write(self, rel: str, text: str) -> Path:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def commit(self, msg: str = "c") -> str:
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", msg)
+        return self.git("rev-parse", "--short", "HEAD")
+
+
+class LintTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.repo = Repo(Path(self._tmp.name))
+        self.repo.write("src/app.py", "print('hi')\n")
+        self.repo.write("README.md", "# Demo\n")
+        self.base = self.repo.commit("init")
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def run_lint(self, only=lint.CHECKS):
+        return lint.Linter(self.repo.root, now=NOW).run(tuple(only))
+
+    def messages(self, findings, level=None):
+        return [f"{f.check}: {f.message}" for f in findings if level is None or f.level == level]
+
+    def validated_proposal(self, extra: str = "Touches `src/app.py`.") -> Path:
+        body = proposal_text(extra=extra)
+        path = self.repo.write("docs/proposals/demo.md", body)
+        sha = lint.proposal_fingerprint(body)
+        rev = self.repo.git("rev-parse", "--short", "HEAD")
+        record = f"## Validation Record\n\n- **Validated:** 2026-12-30 @ `{rev}` (body `sha256:{sha}`)\n"
+        path.write_text(body + "\n" + record, encoding="utf-8")
+        self.repo.commit("add proposal")
+        return path
+
+
+TEMPLATES = SCRIPT_PATH.parent.parent / "templates"
+
+
+class TestTemplatesMatchLinter(unittest.TestCase):
+    """The linter's section lists and the templates/ files must stay in sync."""
+
+    def sections(self, name: str) -> tuple[str, ...]:
+        lines = (TEMPLATES / name).read_text(encoding="utf-8").splitlines()
+        return tuple(n for n in lint.headings(lines) if n != lint.VALIDATION_HEADING.lower())
+
+    def test_proposal_template(self) -> None:
+        self.assertEqual(self.sections("proposal.md"), tuple(n.lower() for n in lint.PROPOSAL_SECTIONS))
+
+    def test_plan_template(self) -> None:
+        self.assertEqual(self.sections("plan.md"), tuple(n.lower() for n in lint.PLAN_SECTIONS_STANDARD))
+        fields = lint.header_fields((TEMPLATES / "plan.md").read_text(encoding="utf-8").splitlines())
+        self.assertEqual(tuple(fields), lint.PLAN_FIELDS)
+
+    def test_sketch_template(self) -> None:
+        self.assertEqual(self.sections("sketch.md"), tuple(n.lower() for n in lint.SKETCH_SECTIONS))
+
+
+class TestHappyPath(LintTestCase):
+    def test_conforming_project_has_no_findings(self) -> None:
+        self.validated_proposal()
+        self.repo.write("docs/SKETCH.md", SKETCH)
+        self.repo.write("docs/ARCHITECTURE.md", "Implemented in `abc1234`. Proposals live in `docs/proposals/done/`.\n")
+        self.repo.write("project/PLAN_demo.md", plan_text(base=self.base))
+        self.repo.write("docs/proposals/done/261230_old.md",
+                        proposal_text(status="implemented").replace("- **Status:** implemented",
+                                                                    "- **Status:** implemented\n- **Implemented:** 2026-12-30"))
+        self.assertEqual(self.messages(self.run_lint()), [])
+
+    def test_fingerprint_ignores_validation_record_and_trailing_spaces(self) -> None:
+        body = proposal_text()
+        with_record = body + "\n## Validation Record\n\n- **Validated:** 2026-12-30\n"
+        self.assertEqual(lint.proposal_fingerprint(body), lint.proposal_fingerprint(with_record))
+        self.assertEqual(lint.proposal_fingerprint(body), lint.proposal_fingerprint(body.replace("Text.", "Text.   ")))
+
+    def test_cli_fingerprint_prints_value(self) -> None:
+        path = self.repo.write("docs/proposals/demo.md", proposal_text())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = lint.main(["fingerprint", str(path)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.getvalue().strip(), f"sha256:{lint.proposal_fingerprint(proposal_text())}")
+
+
+class TestEdgeCases(LintTestCase):
+    def test_proposal_link_inside_code_fence_is_ignored(self) -> None:
+        self.repo.write("docs/guide.md", "```bash\ncat docs/proposals/demo.md\n```\n")
+        self.assertEqual(self.messages(self.run_lint(["doc-links"])), [])
+
+    def test_plan_stale_threshold(self) -> None:
+        fresh = (NOW - timedelta(days=13)).isoformat()
+        old = (NOW - timedelta(days=15)).isoformat()
+        self.repo.write("project/PLAN_fresh.md", plan_text(base=self.base, updated=fresh, branch="main"))
+        self.assertEqual(self.messages(self.run_lint(["plans"])), [])
+        self.repo.write("project/PLAN_fresh.md", plan_text(base=self.base, updated=old, branch="main"))
+        self.assertIn("not updated for more than 14 days", " ".join(self.messages(self.run_lint(["plans"]), "warning")))
+
+    def test_high_risk_plan_requires_standard_sections(self) -> None:
+        self.repo.write("project/PLAN_risky.md",
+                        plan_text(base=self.base, risk="high:security", verification="dependency", minor=True))
+        errors = self.messages(self.run_lint(["plans"]), "error")
+        self.assertIn("plans: missing section 'Scope'", errors)
+
+    def test_archive_prefix_mismatch_is_warning(self) -> None:
+        self.repo.write("docs/proposals/done/261201_old.md",
+                        proposal_text(status="implemented").replace("- **Status:** implemented",
+                                                                    "- **Status:** implemented\n- **Implemented:** 2026-12-30"))
+        findings = self.run_lint(["proposals"])
+        self.assertEqual([f.level for f in findings], ["warning"])
+
+    def test_done_plans_are_not_linted(self) -> None:
+        self.repo.write("project/DONE_old.md", "no metadata at all\n")
+        self.assertEqual(self.messages(self.run_lint(["plans"])), [])
+
+
+class TestNegativeCases(LintTestCase):
+    def test_doc_link_to_proposal_is_error(self) -> None:
+        self.repo.write("docs/ARCHITECTURE.md", "See [the proposal](proposals/demo.md).\n")
+        self.repo.write("README.md", "Details: docs/proposals/done/261230_x.md\n")
+        errors = self.messages(self.run_lint(["doc-links"]), "error")
+        self.assertEqual(len(errors), 2)
+
+    def test_incomplete_active_proposal(self) -> None:
+        self.repo.write("docs/proposals/bad.md", "# Architecture Proposal: Bad\n\n- **Status:** implemented\n\n## 1. Summary\n")
+        errors = self.messages(self.run_lint(["proposals"]), "error")
+        self.assertIn("proposals: missing header field 'Author'", errors)
+        self.assertTrue(any("must have Status 'created'" in e for e in errors))
+        self.assertIn("proposals: missing section 'Testing Strategy'", errors)
+
+    def test_unvalidated_proposal_warns(self) -> None:
+        self.repo.write("docs/proposals/demo.md", proposal_text())
+        self.assertIn("no '## Validation Record'", " ".join(self.messages(self.run_lint(["validation"]), "warning")))
+
+    def test_proposal_edited_after_validation_warns(self) -> None:
+        path = self.validated_proposal()
+        path.write_text(path.read_text().replace("## 1. Summary\n\nText.", "## 1. Summary\n\nChanged."), encoding="utf-8")
+        self.assertIn("proposal text changed since validation", " ".join(self.messages(self.run_lint(["validation"]))))
+
+    def test_code_change_after_validation_warns(self) -> None:
+        self.validated_proposal()
+        self.repo.write("src/app.py", "print('changed')\n")
+        self.repo.commit("change app")
+        warnings = " ".join(self.messages(self.run_lint(["validation"]), "warning"))
+        self.assertIn("1 commit(s) changed referenced files", warnings)
+
+    def test_unrelated_change_after_validation_is_clean(self) -> None:
+        self.validated_proposal()
+        self.repo.write("other.txt", "x\n")
+        self.repo.commit("unrelated")
+        self.assertEqual(self.messages(self.run_lint(["validation"])), [])
+
+    def test_two_active_plans_on_one_branch(self) -> None:
+        self.repo.write("project/PLAN_a.md", plan_text(base=self.base))
+        self.repo.write("project/PLAN_b.md", plan_text(base=self.base))
+        self.repo.write("project/PLAN_c.md", plan_text(base=self.base, status="paused"))
+        errors = [m for m in self.messages(self.run_lint(["plans"]), "error") if "more than one active" in m]
+        self.assertEqual(len(errors), 2)
+
+    def test_plan_metadata_errors(self) -> None:
+        self.repo.write("project/PLAN_bad.md",
+                        plan_text(base="deadbee", status="running", risk="high:security", verification="fast",
+                                  updated="yesterday", branch="gone", minor=False))
+        found = self.messages(self.run_lint(["plans"]))
+        joined = " ".join(found)
+        for expected in ("unknown Status 'running'", "needs Verification Tier 'dependency'",
+                         "Last Update must be an ISO 8601", "Base Commit deadbee not found", "branch 'gone' does not exist"):
+            self.assertIn(expected, joined)
+
+    def test_cli_exit_codes(self) -> None:
+        self.repo.write("docs/proposals/demo.md", proposal_text())  # only a validation warning
+        sink = io.StringIO()
+        with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+            self.assertEqual(lint.main(["--root", str(self.repo.root)]), 0)
+            self.assertEqual(lint.main(["check", "--root", str(self.repo.root), "--strict"]), 1)
+            self.assertEqual(lint.main(["check", "--root", str(self.repo.root), "--only", "nope"]), 2)
+            self.assertEqual(lint.main(["fingerprint", str(self.repo.root / "missing.md")]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

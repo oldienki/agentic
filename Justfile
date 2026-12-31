@@ -35,6 +35,10 @@ publish-presentation-image:
 link-skills workspace=".." client="auto":
     python3 scripts/link-skills.py --workspace {{workspace}} --client {{client}}
 
+# Check plans, proposals, sketches, and docs in a project (default: parent of agentic/)
+lint-docs workspace=".." *args="":
+    python3 scripts/agentic-lint.py check --root {{workspace}} {{args}}
+
 # Run every unit test suite (scripts, presentation, deepdive, ghidra); no Docker required
 test: test-scripts test-presentation test-deepdive test-ghidra
 

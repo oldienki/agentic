@@ -1,4 +1,4 @@
-<!-- Generated: 2026-12-31 | Base commit: 93f9871 -->
+<!-- Generated: 2026-12-31 | Base commit: 69d3142 -->
 
 # Project Architecture: Agentic Workflow Framework
 
@@ -57,7 +57,7 @@ The repository splits into six functional areas under `agentic/`:
 - **Document templates (`templates/`):** Skeletons for local plans (`plan.md`), proposals (`proposal.md`), and design sketches (`sketch.md`).
 - **Language guides (`lang/<lang>/`):** Phase 4 commands, architecture guides, slim review supplements referencing `REVIEW.md`, normalized role checklists, and durable notes for `rust`, `fs`, `python`, `bash`, and `go`.
 - **Client skills (`skills/<name>/SKILL.md`):** Twelve thin skill descriptors for `agy` and Claude Code pointing to core workflows (`article`, `deepdive`, `ghidra`, `implement`, `presentation`, `proposal`, `re-architect`, `request`, `review`, `revision`, `sketch`, `validate`).
-- **Host scripts (`scripts/`):** `agentic-lint.py` validates workflow documents and proposal validation freshness; `link-skills.py` registers skills into `.agents/skills.json` and `.claude/skills/`.
+- **Host scripts (`scripts/`):** `agentic-lint.py` validates host documents and self-checks `agentic/` (`--self`, `--format json`); `link-skills.py` registers and prunes (`--prune`) skills into `.agents/skills.json` and `.claude/skills/`; `bootstrap.py` idempotently onboards host repositories.
 - **Dockerized tools (`tools/`):** `presentation/` (Marp + Mermaid + Chromium), `deepdive/` (Kokoro/Piper ONNX TTS + FFmpeg), and `ghidra/` (headless `pyghidra-mcp` Streamable HTTP backend + helper scripts).
 - **Task runner & CI (`Justfile`, `.github/workflows/`):** Local test and image recipes plus GitHub Actions workflows for unit tests + strict document linting (`ci.yml`) and GHCR Docker image publishing (`deepdive-engines.yml`, `ghidra-mcp.yml`, `presentation-marp.yml`).
 
@@ -81,8 +81,8 @@ flowchart TD
 - **Host Git repository:** `agentic-lint.py` executes `git -C <root>` read-only commands (`rev-parse`, `log`, `status`, `show-ref`) to verify commits, branches, and referenced-file changes.
 - **Agent client configs:** `link-skills.py` writes `.agents/skills.json` and `.claude/skills/*` symlinks inside the target workspace. `ghidra-mcp.py connect` writes `~/.gemini/config/mcp_config.json` (global) and `<workspace>/.mcp.json` or `~/.claude.json`.
 - **Docker daemon & GHCR:** `presentation.py`, `deepdive.py`, and `ghidra-mcp.py` invoke `docker` to build, inspect, pull, and run containers.
-  - `presentation.py` and `deepdive.py` bind-mount the host workspace read-write and pass `--user uid:gid`.
-  - `ghidra-mcp.py` binds HTTP on `127.0.0.1:<port>`, mounts the host repository read-only (`/workspace/repo:ro`), mounts `.cache/ghidra` and exports read-write, and runs the container without `--user`.
+  - `presentation.py` and `deepdive.py` bind-mount the host workspace read-write, pass `--user uid:gid` and `-e HOME=/tmp`, and enforce configurable subprocess timeouts (exit code `124` on expiry).
+  - `ghidra-mcp.py` binds HTTP on `127.0.0.1:<port>`, mounts the host repository read-only (`/workspace/repo:ro`), mounts `.cache/ghidra` and `docs/re-exports` read-write, passes `--user uid:gid` and `-e HOME=/tmp`, and warns when overwriting a different URL in global MCP configs.
 - **GitHub Actions (`.github/workflows/`):** Builds and pushes Docker images to `ghcr.io` on path-filtered pushes and `workflow_dispatch`.
 
 ```mermaid
@@ -153,5 +153,4 @@ sequenceDiagram
 
 ## 7. Architectural Debt & Bottlenecks
 
-- **Tooling hardening gaps:** `ghidra-mcp.py` runs containers as root (no `--user`), `presentation.py` and `deepdive.py` omit subprocess timeouts, and `Justfile` depends on undocumented `git-docker-publish`.
 - **Language gaps:** `lang/python/` lacks `PYTHON_ARCHITECT.md`; `lang/go/` lacks `GO_ARCHITECT.md` and `REVIEW.md`.

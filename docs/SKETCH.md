@@ -101,7 +101,7 @@ Each slice becomes one concrete proposal under `agentic/PROPOSAL.md`, validated 
    - Extend `agentic-lint.py` with template placeholder detection, sketch date/author/naming checks, `docs/ARCHITECTURE.md` freshness checks, `docs/upstream/*.md` checks, and `--format json` output.
    - Add an `agentic-lint.py --self` mode verifying internal links, balanced code fences, skill/workflow registration, and `review_roles` schema compliance across `agentic/`.
    - Wire `agentic-lint.py --self` into `Justfile` and `.github/workflows/ci.yml`.
-5. **Tooling Hardening and Project Bootstrap** *(planned)*:
+5. **Tooling Hardening and Project Bootstrap** *(implemented: `667f278`, `a456aab`, `69d3142`)*:
    - Pass host `--user uid:gid` in `ghidra-mcp.py` Docker invocations and guard against silent global MCP config overwrites in `connect`.
    - Add configurable subprocess timeouts to Docker runs in `presentation.py` and `deepdive.py`.
    - Remove the undocumented `git-docker-publish` dependency and hardcoded DeepDive image tags from `Justfile`.

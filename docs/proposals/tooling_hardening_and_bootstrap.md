@@ -113,3 +113,8 @@ Execute via `agentic/WORKFLOW.md` (Standard change plan in `project/PLAN_tooling
 ## 9. Open Questions
 
 None.
+
+## Validation Record
+
+- **Validated:** 2026-12-31 @ `aee3fbe` (body `sha256:4a1ac1ffc979`)
+- **Findings:** 0 critical, 0 warning, 0 note — validated clean (verified `ghidra-mcp.py`, `presentation.py`, `deepdive.py`, `link-skills.py`, `Justfile`, and test suites).

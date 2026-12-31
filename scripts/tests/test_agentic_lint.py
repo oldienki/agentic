@@ -42,15 +42,19 @@ def proposal_text(status: str = "created", record: str = "", extra: str = "") ->
 
 
 def plan_text(status: str = "active", branch: str = "main", base: str = "", risk: str = "normal",
-              verification: str = "fast", updated: str = "2026-12-30T10:00:00Z", minor: bool = True) -> str:
+              verification: str = "fast", updated: str = "2026-12-30T10:00:00Z", minor: bool = True,
+              tier: str | None = "auto") -> str:
     names = lint.PLAN_SECTIONS_MINOR if minor else lint.PLAN_SECTIONS_STANDARD
     sections = "\n".join(f"## {i}. {name}\n\nText.\n" for i, name in enumerate(names, 1))
+    resolved_tier = ("minor" if minor else "standard") if tier == "auto" else tier
+    tier_line = f"- **Tier:** `{resolved_tier}`\n" if resolved_tier is not None else ""
     return (
         "> **Note:** This plan is executed according to [WORKFLOW.md](agentic/WORKFLOW.md).\n\n"
         f"- **Branch:** `{branch}`\n"
         f"- **Base Commit:** `{base}`\n"
         "- **Owner:** tester\n"
         f"- **Status:** `{status}`\n"
+        f"{tier_line}"
         f"- **Risk Tier:** `{risk}`\n"
         f"- **Verification Tier:** `{verification}`\n"
         f"- **Last Update:** {updated}\n\n"
@@ -183,9 +187,30 @@ class TestEdgeCases(LintTestCase):
 
     def test_high_risk_plan_requires_standard_sections(self) -> None:
         self.repo.write("project/PLAN_risky.md",
-                        plan_text(base=self.base, risk="high:security", verification="dependency", minor=True))
+                        plan_text(base=self.base, risk="high:security", verification="dependency", minor=True, tier="standard"))
         errors = self.messages(self.run_lint(["plans"]), "error")
         self.assertIn("plans: missing section 'Scope'", errors)
+
+    def test_legacy_plan_without_tier_warns_and_detects_missing_scope(self) -> None:
+        # Legacy standard plan missing Tier and accidentally missing Scope, but having Acceptance Criteria
+        text = plan_text(base=self.base, minor=False, tier=None).replace("## 2. Scope\n\nText.\n", "")
+        self.repo.write("project/PLAN_legacy.md", text)
+        findings = self.run_lint(["plans"])
+        warnings = self.messages(findings, "warning")
+        errors = self.messages(findings, "error")
+        self.assertTrue(any("missing metadata field 'Tier'" in w for w in warnings))
+        self.assertIn("plans: missing section 'Scope'", errors)
+
+    def test_line_and_column_citations_track_validation_staleness(self) -> None:
+        self.validated_proposal(extra="Inspect `src/app.py:42`, `src/app.py:10-20`, `src/app.py:10:5`, and `http://example.com:8080/x`.")
+        self.repo.write("src/app.py", "print('updated')\n")
+        self.repo.commit("update app")
+        warnings = " ".join(self.messages(self.run_lint(["validation"]), "warning"))
+        self.assertIn("1 commit(s) changed referenced files", warnings)
+
+    def test_docs_dir_reference_does_not_self_invalidate_proposal(self) -> None:
+        self.validated_proposal(extra="Updates files under `docs/` and `src/app.py`.")
+        self.assertEqual(self.messages(self.run_lint(["validation"])), [])
 
     def test_archive_prefix_mismatch_is_warning(self) -> None:
         self.repo.write("docs/proposals/done/261201_old.md",
@@ -251,6 +276,17 @@ class TestNegativeCases(LintTestCase):
         for expected in ("unknown Status 'running'", "needs Verification Tier 'dependency'",
                          "Last Update must be an ISO 8601", "Base Commit deadbee not found", "branch 'gone' does not exist"):
             self.assertIn(expected, joined)
+
+    def test_plan_tier_errors(self) -> None:
+        self.repo.write("project/PLAN_bad_tier.md", plan_text(base=self.base, tier="huge"))
+        self.repo.write("project/PLAN_high_minor.md",
+                        plan_text(base=self.base, risk="high:security", verification="dependency", minor=True, tier="minor"))
+        text = plan_text(base=self.base, minor=False, tier="standard").replace("## 2. Scope\n\nText.\n", "")
+        self.repo.write("project/PLAN_no_scope.md", text)
+        errors = " ".join(self.messages(self.run_lint(["plans"]), "error"))
+        self.assertIn("Tier must be 'standard' or 'minor'", errors)
+        self.assertIn("a high-risk plan cannot use Tier 'minor'", errors)
+        self.assertIn("missing section 'Scope'", errors)
 
     def test_cli_exit_codes(self) -> None:
         self.repo.write("docs/proposals/demo.md", proposal_text())  # only a validation warning

@@ -4,6 +4,7 @@
 - **Base Commit:** `<short_hash>`
 - **Owner:** <user or agent session>
 - **Status:** `active`
+- **Tier:** `standard` | `minor`
 - **Risk Tier:** `normal` | `high:<category>[,<category>]`
 - **Verification Tier:** `fast` | `dependency`
 - **Last Update:** <ISO 8601 timestamp>

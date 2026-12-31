@@ -45,8 +45,10 @@ PLAN_SECTIONS_STANDARD = (
     "Discovered Gotchas & Constraints",
 )
 PLAN_SECTIONS_MINOR = ("Feature Summary", "Execution Tasks")
-PLAN_FIELDS = ("Branch", "Base Commit", "Owner", "Status", "Risk Tier", "Verification Tier", "Last Update")
+PLAN_SECTIONS_STANDARD_ONLY = tuple(s.lower() for s in PLAN_SECTIONS_STANDARD if s not in PLAN_SECTIONS_MINOR)
+PLAN_FIELDS = ("Branch", "Base Commit", "Owner", "Status", "Tier", "Risk Tier", "Verification Tier", "Last Update")
 PLAN_STATES = {"active", "blocked", "paused", "completed", "stale"}
+PLAN_TIERS = {"standard", "minor"}
 SKETCH_SECTIONS = (
     "Vision and Goals",
     "Core Principles and Constraints",
@@ -71,6 +73,7 @@ VALIDATED_RE = re.compile(
     r"(?:.*?sha256:(?P<sha>[0-9a-f]{12,64}))?"
 )
 PATH_TOKEN_RE = re.compile(r"`([^`\s]+)`|\]\(([^)\s#]+)")
+LINE_SUFFIX_RE = re.compile(r":\d+(?:[-:]\d+)?$")
 FINGERPRINT_LEN = 12
 
 
@@ -297,6 +300,9 @@ class Linter:
                 token = token.split("#", 1)[0].split("::", 1)[0]
                 if not token or token.startswith(("http:", "https:", "-")) or ".." in token or "*" in token:
                     continue
+                token = LINE_SUFFIX_RE.sub("", token)
+                if not token:
+                    continue
                 candidate = self.root / token
                 try:
                     candidate.resolve().relative_to(self.root)
@@ -343,13 +349,14 @@ class Linter:
             refs = self.referenced_paths(lines, path)
             if not refs:
                 continue
-            log = self.git("log", "--format=%h", f"{rev}..HEAD", "--", *refs)
+            pathspecs = [*refs, ":(exclude)docs/proposals"]
+            log = self.git("log", "--format=%h", f"{rev}..HEAD", "--", *pathspecs)
             commits = log.stdout.split()
             if commits:
                 shown = ", ".join(commits[:5]) + (" ..." if len(commits) > 5 else "")
                 self.add(path, no, "warning", "validation",
                          f"{len(commits)} commit(s) changed referenced files since {rev} ({shown}); re-validate")
-            dirty = self.git("status", "--porcelain", "--", *refs).stdout.strip()
+            dirty = self.git("status", "--porcelain", "--", *pathspecs).stdout.strip()
             if dirty:
                 self.add(path, no, "warning", "validation", "referenced files have uncommitted changes")
 
@@ -368,13 +375,22 @@ class Linter:
                 self.add(path, 1, "error", "plans", "plan must start with the Workflow Reference blockquote linking WORKFLOW.md")
             for key in PLAN_FIELDS:
                 if key not in fields:
-                    self.add(path, 1, "error", "plans", f"missing metadata field '{key}'")
+                    if key == "Tier":
+                        self.add(path, 1, "warning", "plans",
+                                 "missing metadata field 'Tier' (legacy plan; add 'standard' or 'minor')")
+                    else:
+                        self.add(path, 1, "error", "plans", f"missing metadata field '{key}'")
             status = fields.get("Status", ("", 1))
             if "Status" in fields and status[0] not in PLAN_STATES:
                 self.add(path, status[1], "error", "plans", f"unknown Status '{status[0]}'")
+            tier = fields.get("Tier")
+            if tier and tier[0] not in PLAN_TIERS:
+                self.add(path, tier[1], "error", "plans", "Tier must be 'standard' or 'minor'")
             risk = fields.get("Risk Tier")
             if risk and not re.fullmatch(r"normal|high:[\w,-]+", risk[0]):
                 self.add(path, risk[1], "error", "plans", "Risk Tier must be 'normal' or 'high:<category>'")
+            if risk and risk[0].startswith("high") and tier and tier[0] == "minor":
+                self.add(path, tier[1], "error", "plans", "a high-risk plan cannot use Tier 'minor'")
             vt = fields.get("Verification Tier")
             if vt and vt[0] not in ("fast", "dependency"):
                 self.add(path, vt[1], "error", "plans", "Verification Tier must be 'fast' or 'dependency'")
@@ -397,7 +413,12 @@ class Linter:
                     self.add(path, branch[1], "warning", "plans",
                              f"branch '{branch[0]}' does not exist; discard or re-target the plan")
             found = headings(lines)
-            standard = (risk and risk[0].startswith("high")) or "scope" in found
+            if tier and tier[0] in PLAN_TIERS:
+                standard = (tier[0] == "standard") or bool(risk and risk[0].startswith("high"))
+            else:
+                standard = bool(risk and risk[0].startswith("high")) or any(
+                    s in found for s in PLAN_SECTIONS_STANDARD_ONLY
+                )
             for name in PLAN_SECTIONS_STANDARD if standard else PLAN_SECTIONS_MINOR:
                 if name.lower() not in found:
                     self.add(path, 1, "error", "plans", f"missing section '{name}'")

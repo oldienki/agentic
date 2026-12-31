@@ -93,6 +93,7 @@ Each plan records this metadata directly below the Workflow Reference blockquote
 - **Base Commit:** Short Git commit hash recorded at Phase 0 before the first edit (used as the diff base for Phase 5 Change Review).
 - **Owner:** The user or agent session driving the plan.
 - **Status:** One of the five plan states above.
+- **Tier:** `standard` or `minor` (see Change Tiers). A High-Risk Category plan always uses `standard`.
 - **Risk Tier:** `normal`, or `high:<category>` naming the matched High-Risk Category.
 - **Verification Tier:** The minimum gate any task in the plan may use: `dependency` when the plan contains a High-Risk Category task, otherwise `fast`. Section 4.0 raises the gate for individual tasks as required; it never lowers a task below this minimum. See Verification Gates.
 - **Last Update:** ISO 8601 timestamp of the most recent Execution Log change.

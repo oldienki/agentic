@@ -106,3 +106,8 @@ Execute via `agentic/WORKFLOW.md` (Standard change plan in `project/PLAN_workflo
 ## 9. Open Questions
 
 None.
+
+## Validation Record
+
+- **Validated:** 2026-12-31 @ `2f06092` (body `sha256:2d3645bcf701`)
+- **Findings:** 0 critical, 0 warning, 0 note — validated clean (all referenced files, line anchors, `TestTemplatesMatchLinter` invariants, and skill list verified).

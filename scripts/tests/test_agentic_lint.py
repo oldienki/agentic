@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import json
 import subprocess
 import sys
 import tempfile
@@ -150,12 +151,35 @@ class TestHappyPath(LintTestCase):
     def test_conforming_project_has_no_findings(self) -> None:
         self.validated_proposal()
         self.repo.write("docs/SKETCH.md", SKETCH)
-        self.repo.write("docs/ARCHITECTURE.md", "Implemented in `abc1234`. Proposals live in `docs/proposals/done/`.\n")
+        self.repo.write(
+            "docs/ARCHITECTURE.md",
+            f"<!-- Generated: 2026-12-30 | Base commit: {self.base} -->\n\n"
+            "Implemented in `abc1234`. Proposals live in `docs/proposals/done/`.\n",
+        )
+        self.repo.write(
+            "docs/upstream/demo-fix.md",
+            "# Feature Request: Demo\n\n"
+            "- **Author:** tester\n- **Date:** 2026-12-30\n- **Status:** draft\n"
+            "- **Upstream:** `demo` (https://example.invalid/demo, version `1.0.0`)\n"
+            "- **Request class:** defect\n- **Downstream workaround:** none\n\n"
+            + "\n".join(f"## {i}. {name}\n\nText.\n" for i, name in enumerate(lint.UPSTREAM_SECTIONS, 1)),
+        )
         self.repo.write("project/PLAN_demo.md", plan_text(base=self.base))
         self.repo.write("docs/proposals/done/261230_old.md",
                         proposal_text(status="implemented").replace("- **Status:** implemented",
                                                                     "- **Status:** implemented\n- **Implemented:** 2026-12-30"))
         self.assertEqual(self.messages(self.run_lint()), [])
+
+    def test_cli_json_format_output(self) -> None:
+        self.repo.write("docs/proposals/demo.md", proposal_text())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = lint.main(["check", "--root", str(self.repo.root), "--format", "json"])
+        self.assertEqual(rc, 0)
+        payload = json.loads(out.getvalue())
+        self.assertEqual(payload["errors"], 0)
+        self.assertEqual(payload["warnings"], 1)
+        self.assertEqual(payload["findings"][0]["check"], "validation")
 
     def test_fingerprint_ignores_validation_record_and_trailing_spaces(self) -> None:
         body = proposal_text()
@@ -211,6 +235,26 @@ class TestEdgeCases(LintTestCase):
     def test_docs_dir_reference_does_not_self_invalidate_proposal(self) -> None:
         self.validated_proposal(extra="Updates files under `docs/` and `src/app.py`.")
         self.assertEqual(self.messages(self.run_lint(["validation"])), [])
+
+    def test_file_relative_link_in_proposal_tracks_staleness(self) -> None:
+        self.validated_proposal(extra="See [app](../../src/app.py#L1).")
+        self.repo.write("src/app.py", "print('v2')\n")
+        self.repo.commit("update app")
+        warnings = " ".join(self.messages(self.run_lint(["validation"]), "warning"))
+        self.assertIn("1 commit(s) changed referenced files", warnings)
+
+    def test_nested_four_backtick_fence_ignores_inner_proposal_link(self) -> None:
+        self.repo.write("docs/guide.md", "````markdown\n```text\ndocs/proposals/demo.md\n```\n````\n")
+        self.assertEqual(self.messages(self.run_lint(["doc-links"])), [])
+
+    def test_architecture_freshness_threshold(self) -> None:
+        self.repo.write("docs/ARCHITECTURE.md", f"<!-- Generated: 2026-12-30 | Base commit: {self.base} -->\n")
+        self.assertEqual(self.messages(self.run_lint(["architecture"])), [])
+        for i in range(lint.ARCH_STALE_COMMITS + 1):
+            self.repo.write("src/app.py", f"print({i})\n")
+            self.repo.commit(f"c{i}")
+        warnings = " ".join(self.messages(self.run_lint(["architecture"]), "warning"))
+        self.assertIn("behind HEAD", warnings)
 
     def test_archive_prefix_mismatch_is_warning(self) -> None:
         self.repo.write("docs/proposals/done/261201_old.md",
@@ -287,6 +331,30 @@ class TestNegativeCases(LintTestCase):
         self.assertIn("Tier must be 'standard' or 'minor'", errors)
         self.assertIn("a high-risk plan cannot use Tier 'minor'", errors)
         self.assertIn("missing section 'Scope'", errors)
+
+    def test_placeholder_sketch_architecture_and_upstream_errors(self) -> None:
+        self.repo.write("docs/proposals/demo.md", proposal_text().replace("tester", "<name or agent session>"))
+        self.repo.write("docs/sketches/Bad-Name.md", SKETCH.replace("2026-12-01", "not-a-date").replace("- **Author:** tester\n", ""))
+        self.repo.write("docs/ARCHITECTURE.md", "# Arch without header\n")
+        self.repo.write(
+            "docs/upstream/bad.md",
+            "# Feature Request: Bad\n\n- **Author:** <you>\n- **Date:** nope\n- **Status:** open\n"
+            "- **Upstream:** foo\n- **Request class:** wish\n\n## 1. Summary\n",
+        )
+        findings = self.run_lint(["proposals", "sketches", "architecture", "upstream"])
+        msgs = " ".join(self.messages(findings))
+        for expected in (
+            "unfilled placeholder",
+            "missing header field 'Author'",
+            "Created must be an ISO 8601 date",
+            "sketch file name should be snake_case",
+            "missing '<!-- Generated:",
+            "Date must be an ISO 8601 date",
+            "Status must be one of",
+            "Request class must be one of",
+            "missing section 'References'",
+        ):
+            self.assertIn(expected, msgs)
 
     def test_cli_exit_codes(self) -> None:
         self.repo.write("docs/proposals/demo.md", proposal_text())  # only a validation warning

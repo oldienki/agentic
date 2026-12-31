@@ -14,14 +14,15 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-CHECKS = ("doc-links", "proposals", "validation", "plans", "sketches")
+CHECKS = ("doc-links", "proposals", "validation", "plans", "sketches", "architecture", "upstream")
 
 PROPOSAL_SECTIONS = (
     "Summary",
@@ -59,12 +60,27 @@ SKETCH_SECTIONS = (
     "Open Questions and Future Ideas",
 )
 SKETCH_STATES = {"draft", "active", "realized"}
+UPSTREAM_SECTIONS = (
+    "Summary",
+    "Environment",
+    "Background",
+    "Problem",
+    "Minimal Reproduction",
+    "Proposed Solutions",
+    "Current Workaround",
+    "Recommendation",
+    "Contribution Offer",
+    "References",
+)
+UPSTREAM_STATES = {"draft", "sent", "accepted", "rejected", "implemented", "superseded"}
+UPSTREAM_CLASSES = {"defect", "missing-api", "missing-feature", "ergonomics"}
 STALE_DAYS = 14
+ARCH_STALE_COMMITS = 20
 
 VALIDATION_HEADING = "Validation Record"
 FIELD_RE = re.compile(r"^\s*-\s+\*\*(?P<key>[^*]+?):\*\*\s*(?P<value>.*?)\s*$")
 HEADING_RE = re.compile(r"^##\s+(?:\d+\.\s*)?(?P<name>.+?)\s*$")
-FENCE_RE = re.compile(r"^\s*(```|~~~)")
+FENCE_OPEN_RE = re.compile(r"^\s*(?P<fence>`{3,}|~{3,})")
 LINK_TARGET_RE = re.compile(r"\]\(([^)\s]+)")
 PROPOSAL_FILE_RE = re.compile(r"docs/proposals/(?:done/)?[\w.-]+\.md")
 VALIDATED_RE = re.compile(
@@ -72,6 +88,11 @@ VALIDATED_RE = re.compile(
     r"(?:\s*@\s*`?(?P<hash>[0-9a-f]{7,40})`?)?"
     r"(?:.*?sha256:(?P<sha>[0-9a-f]{12,64}))?"
 )
+ARCH_HEADER_RE = re.compile(
+    r"<!--\s*Generated:\s*(?P<date>\d{4}-\d{2}-\d{2})\s*\|\s*Base commit:\s*(?P<hash>[0-9a-f]{7,40})\s*-->"
+)
+ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+PLACEHOLDER_RE = re.compile(r"<[^<>\n]+>")
 PATH_TOKEN_RE = re.compile(r"`([^`\s]+)`|\]\(([^)\s#]+)")
 LINE_SUFFIX_RE = re.compile(r":\d+(?:[-:]\d+)?$")
 FINGERPRINT_LEN = 12
@@ -98,12 +119,19 @@ def strip_code(value: str) -> str:
 
 def iter_prose(lines: list[str]):
     """Yield (lineno, line) for lines outside fenced code blocks."""
-    in_fence = False
+    fence_char = ""
+    fence_len = 0
     for no, line in enumerate(lines, 1):
-        if FENCE_RE.match(line):
-            in_fence = not in_fence
-            continue
-        if not in_fence:
+        m = FENCE_OPEN_RE.match(line)
+        if m:
+            tok = m.group("fence")
+            if not fence_char:
+                fence_char, fence_len = tok[0], len(tok)
+                continue
+            if tok[0] == fence_char and len(tok) >= fence_len and not line[m.end():].strip():
+                fence_char, fence_len = "", 0
+                continue
+        if not fence_char:
             yield no, line
 
 
@@ -148,11 +176,17 @@ def proposal_fingerprint(text: str) -> str:
     """sha256 of the proposal without its Validation Record section, whitespace-normalized."""
     kept: list[str] = []
     skipping = False
-    in_fence = False
+    fence_char = ""
+    fence_len = 0
     for line in text.splitlines():
-        if FENCE_RE.match(line):
-            in_fence = not in_fence
-        if not in_fence:
+        m_fence = FENCE_OPEN_RE.match(line)
+        if m_fence:
+            tok = m_fence.group("fence")
+            if not fence_char:
+                fence_char, fence_len = tok[0], len(tok)
+            elif tok[0] == fence_char and len(tok) >= fence_len and not line[m_fence.end():].strip():
+                fence_char, fence_len = "", 0
+        elif not fence_char:
             m = HEADING_RE.match(line)
             if m:
                 skipping = m.group("name").strip().lower() == VALIDATION_HEADING.lower()
@@ -215,7 +249,16 @@ class Linter:
             self.check_plans()
         if "sketches" in only:
             self.check_sketches()
+        if "architecture" in only:
+            self.check_architecture()
+        if "upstream" in only:
+            self.check_upstream()
         return self.findings
+
+    def check_placeholders(self, path: Path, fields: dict[str, tuple[str, int]], check: str) -> None:
+        for key, (val, no) in fields.items():
+            if PLACEHOLDER_RE.search(val):
+                self.add(path, no, "warning", check, f"header field '{key}' still contains an unfilled placeholder")
 
     # -- doc-links: documentation must not point at proposals (STYLE.md, References in Documentation)
 
@@ -259,8 +302,9 @@ class Linter:
                 value, no = fields["Status"]
                 self.add(path, no, "error", "proposals",
                          f"active proposal must have Status 'created', found '{value}' (implemented proposals move to docs/proposals/done/)")
-            if "Created" in fields and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fields["Created"][0]):
+            if "Created" in fields and not ISO_DATE_RE.fullmatch(fields["Created"][0]):
                 self.add(path, fields["Created"][1], "error", "proposals", "Created must be an ISO 8601 date (YYYY-MM-DD)")
+            self.check_placeholders(path, fields, "proposals")
             found = headings(lines)
             for name in PROPOSAL_SECTIONS:
                 if name.lower() not in found:
@@ -294,22 +338,31 @@ class Linter:
         paths: set[str] = set()
         for _, line in iter_prose(lines):
             for code, link in PATH_TOKEN_RE.findall(line):
+                is_link = bool(link)
                 token = (code or link).rstrip(".,:;)")
                 if "/" not in token and "." not in token:
                     continue
                 token = token.split("#", 1)[0].split("::", 1)[0]
-                if not token or token.startswith(("http:", "https:", "-")) or ".." in token or "*" in token:
+                if not token or token.startswith(("http:", "https:", "mailto:", "-")) or "*" in token:
                     continue
                 token = LINE_SUFFIX_RE.sub("", token)
                 if not token:
                     continue
-                candidate = self.root / token
-                try:
-                    candidate.resolve().relative_to(self.root)
-                except (ValueError, OSError):
-                    continue
-                if candidate.exists() and not token.startswith("docs/proposals"):
-                    paths.add(token.rstrip("/"))
+                if is_link:
+                    candidates = [proposal.parent / token, self.root / token]
+                else:
+                    if ".." in token:
+                        continue
+                    candidates = [self.root / token]
+                for candidate in candidates:
+                    try:
+                        resolved = candidate.resolve()
+                        rel = resolved.relative_to(self.root).as_posix()
+                    except (ValueError, OSError):
+                        continue
+                    if resolved.exists() and rel and rel != "." and not rel.startswith("docs/proposals"):
+                        paths.add(rel.rstrip("/"))
+                        break
         paths.discard(proposal.relative_to(self.root).as_posix())
         return sorted(paths)
 
@@ -380,6 +433,7 @@ class Linter:
                                  "missing metadata field 'Tier' (legacy plan; add 'standard' or 'minor')")
                     else:
                         self.add(path, 1, "error", "plans", f"missing metadata field '{key}'")
+            self.check_placeholders(path, fields, "plans")
             status = fields.get("Status", ("", 1))
             if "Status" in fields and status[0] not in PLAN_STATES:
                 self.add(path, status[1], "error", "plans", f"unknown Status '{status[0]}'")
@@ -442,6 +496,8 @@ class Linter:
                 continue
             lines = self.read(path)
             fields = header_fields(lines)
+            if "Author" not in fields:
+                self.add(path, 1, "warning", "sketches", "missing header field 'Author'")
             status = fields.get("Status")
             if not status:
                 self.add(path, 1, "error", "sketches", "missing header field 'Status'")
@@ -451,10 +507,77 @@ class Linter:
             for key in ("Created", "Updated"):
                 if key not in fields:
                     self.add(path, 1, "warning", "sketches", f"missing header field '{key}'")
+                elif not ISO_DATE_RE.fullmatch(fields[key][0]):
+                    self.add(path, fields[key][1], "error", "sketches", f"{key} must be an ISO 8601 date (YYYY-MM-DD)")
+            self.check_placeholders(path, fields, "sketches")
+            if path.parent == sketches and (not re.fullmatch(r"[a-z0-9_]+\.md", path.name) or len(path.stem) >= 40):
+                self.add(path, 1, "warning", "sketches", "sketch file name should be snake_case and under 40 characters")
             found = headings(lines)
             for name in SKETCH_SECTIONS:
                 if name.lower() not in found:
                     self.add(path, 1, "warning", "sketches", f"missing section '{name}'")
+
+    # -- architecture freshness (REARCHITECT.md)
+
+    def check_architecture(self) -> None:
+        path = self.root / "docs" / "ARCHITECTURE.md"
+        if not path.is_file():
+            return
+        lines = self.read(path)
+        header_match = None
+        header_line = 1
+        for no, line in enumerate(lines[:5], 1):
+            m = ARCH_HEADER_RE.search(line)
+            if m:
+                header_match, header_line = m, no
+                break
+        if not header_match:
+            self.add(path, 1, "warning", "architecture",
+                     "missing '<!-- Generated: YYYY-MM-DD | Base commit: <sha> -->' header")
+            return
+        if not self.has_git():
+            return
+        rev = header_match.group("hash")
+        if not self.commit_exists(rev):
+            self.add(path, header_line, "warning", "architecture", f"Base commit {rev} not found in this repository")
+            return
+        count_proc = self.git("rev-list", "--count", f"{rev}..HEAD", "--", ".", ":(exclude)docs/proposals")
+        if count_proc.returncode == 0:
+            try:
+                behind = int(count_proc.stdout.strip())
+            except ValueError:
+                behind = 0
+            if behind > ARCH_STALE_COMMITS:
+                self.add(path, header_line, "warning", "architecture",
+                         f"ARCHITECTURE.md is {behind} commit(s) behind HEAD since {rev}; consider incremental update")
+
+    # -- upstream feature requests (REQUEST.md)
+
+    def check_upstream(self) -> None:
+        upstream_dir = self.root / "docs" / "upstream"
+        if not upstream_dir.is_dir():
+            return
+        for path in sorted(upstream_dir.glob("*.md")):
+            if not path.is_file():
+                continue
+            lines = self.read(path)
+            fields = header_fields(lines)
+            for key in ("Author", "Date", "Status", "Upstream", "Request class"):
+                if key not in fields:
+                    self.add(path, 1, "error", "upstream", f"missing header field '{key}'")
+            if "Date" in fields and not ISO_DATE_RE.fullmatch(fields["Date"][0]):
+                self.add(path, fields["Date"][1], "error", "upstream", "Date must be an ISO 8601 date (YYYY-MM-DD)")
+            if "Status" in fields and fields["Status"][0] not in UPSTREAM_STATES:
+                self.add(path, fields["Status"][1], "error", "upstream",
+                         f"Status must be one of {', '.join(sorted(UPSTREAM_STATES))}, found '{fields['Status'][0]}'")
+            if "Request class" in fields and fields["Request class"][0] not in UPSTREAM_CLASSES:
+                self.add(path, fields["Request class"][1], "error", "upstream",
+                         f"Request class must be one of {', '.join(sorted(UPSTREAM_CLASSES))}, found '{fields['Request class'][0]}'")
+            self.check_placeholders(path, fields, "upstream")
+            found = headings(lines)
+            for name in UPSTREAM_SECTIONS:
+                if name.lower() not in found:
+                    self.add(path, 1, "warning", "upstream", f"missing section '{name}'")
 
 
 # --------------------------------------------------------------------------- CLI
@@ -467,6 +590,7 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--root", default=".", help="project root (default: current directory)")
     check.add_argument("--strict", action="store_true", help="treat warnings as failures")
     check.add_argument("--only", default=",".join(CHECKS), help=f"comma-separated subset of: {', '.join(CHECKS)}")
+    check.add_argument("--format", choices=("text", "json"), default="text", help="output format (default: text)")
     fp = sub.add_parser("fingerprint", help="print the body fingerprint to record in a Validation Record")
     fp.add_argument("proposal", help="path to the proposal file")
     return parser
@@ -498,11 +622,18 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     findings = Linter(root).run(only)
-    for f in findings:
-        print(f.render())
     errors = sum(f.level == "error" for f in findings)
     warnings = len(findings) - errors
-    print(f"{errors} error(s), {warnings} warning(s)")
+    if args.format == "json":
+        print(json.dumps({
+            "findings": [asdict(f) for f in findings],
+            "errors": errors,
+            "warnings": warnings,
+        }, indent=2))
+    else:
+        for f in findings:
+            print(f.render())
+        print(f"{errors} error(s), {warnings} warning(s)")
     return 1 if errors or (args.strict and warnings) else 0
 
 

@@ -1,4 +1,4 @@
-<!-- Generated: 2026-12-31 | Base commit: 31c6209 -->
+<!-- Generated: 2026-12-31 | Base commit: 93f9871 -->
 
 # Project Architecture: Agentic Workflow Framework
 
@@ -149,7 +149,7 @@ sequenceDiagram
 | At most one `active` plan exists per branch | Lint / Test | `python3 scripts/agentic-lint.py check --only plans` | Enforced |
 | Ghidra headless helpers never run concurrently with active MCP container | Unit Test | `tools/ghidra/tests/test_ghidra_mcp.py` (`lock_guard` tests) | Enforced |
 | Ghidra MCP HTTP server binds localhost (`127.0.0.1`) only | Unit Test | `tools/ghidra/tests/test_ghidra_mcp.py` | Enforced |
-| Framework internal Markdown links, fences, and role schemas remain valid | Lint / CI | `agentic-lint.py --self` + `.github/workflows/ci.yml` | Proposed |
+| Framework internal Markdown links, fences, and role schemas remain valid | Lint / CI | `agentic-lint.py --self` + `.github/workflows/ci.yml` | Enforced |
 
 ## 7. Architectural Debt & Bottlenecks
 

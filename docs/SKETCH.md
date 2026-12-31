@@ -97,7 +97,7 @@ Each slice becomes one concrete proposal under `agentic/PROPOSAL.md`, validated 
    - Define the post-validation commit handoff in `VALIDATE.md` and align `skills/validate/SKILL.md`.
    - Slim all `skills/*/SKILL.md` files into thin entrypoints and add missing `revision` and `request` skills.
    - Refine `WORKFLOW.md` (test-first exceptions, per-root-cause circuit breaker, `Base Commit` rebase/merge guidance, worktree clarification) and split `STYLE.md` into Hard Rules and Style Guidelines.
-4. **Linter Expansion and Framework Self-Check** *(planned)*:
+4. **Linter Expansion and Framework Self-Check** *(implemented: `955742e`, `d0b91b4`, `93f9871`)*:
    - Extend `agentic-lint.py` with template placeholder detection, sketch date/author/naming checks, `docs/ARCHITECTURE.md` freshness checks, `docs/upstream/*.md` checks, and `--format json` output.
    - Add an `agentic-lint.py --self` mode verifying internal links, balanced code fences, skill/workflow registration, and `review_roles` schema compliance across `agentic/`.
    - Wire `agentic-lint.py --self` into `Justfile` and `.github/workflows/ci.yml`.

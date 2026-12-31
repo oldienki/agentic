@@ -18,7 +18,7 @@ Before generating diagrams and descriptions, perform a 4-step preliminary scan:
 1. **Skeleton Scan:** Analyze project manifests (`Cargo.toml`, `go.mod`, `package.json`), build configurations, `README`, and directory tree to a depth of 2–3 levels.
 2. **Entrypoint Tracing:** Identify all executable binaries, CLI commands, HTTP/gRPC/WebSocket routers, background task workers, and event listeners.
 3. **Core Domain Types:** Find root data structures, interfaces (traits), aggregates, and business logic state enums.
-4. **Integration Points:** Localize network clients, database drivers, message brokers, external SDKs, closed-source binaries, and FFI bindings. Check `docs/re-notes/` and `re-exports/INDEX.md` if present.
+4. **Integration Points:** Localize network clients, database drivers, message brokers, external SDKs, closed-source binaries, and FFI bindings. Check `docs/re-notes/` and `docs/re-exports/INDEX.md` if present.
 
 ## Analysis Algorithm
 
@@ -34,7 +34,7 @@ Before generating diagrams and descriptions, perform a 4-step preliminary scan:
 
 ### 2.1 Closed-Source Binaries and SDK Dependencies (Ghidra Skill)
 * When the codebase wraps or links against closed-source binaries, proprietary SDK libraries, or opaque firmware blobs whose behavior, ABI, or trust boundaries cannot be verified from source and headers alone, the agent MAY invoke the `ghidra` skill ([skills/ghidra/SKILL.md](skills/ghidra/SKILL.md)) and follow [GHIDRA.md](GHIDRA.md).
-* Check existing reports in `docs/re-notes/` and exported views in `re-exports/INDEX.md` before starting a new Ghidra pass.
+* Check existing reports in `docs/re-notes/` and exported views in `docs/re-exports/INDEX.md` before starting a new Ghidra pass.
 * Scope Ghidra inspection to architectural questions: entry points, FFI/ABI contracts, struct layouts, state ownership, threading/locking assumptions, error paths, and trust boundaries. Do not decompile unrelated code.
 * Record the distilled architectural facts in `docs/ARCHITECTURE.md` and link to detailed binary reports in `docs/re-notes/` when present.
 

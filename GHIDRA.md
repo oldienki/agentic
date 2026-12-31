@@ -63,7 +63,7 @@ Before querying Ghidra, check existing project knowledge and loaded binaries:
 2. Read `<exports-dir>/INDEX.md` if present.
 3. Verify the target binary version or SHA256 digest matches the active Ghidra project.
 4. Answer directly from verified notes if the question is already documented.
-5. Check loaded binaries via MCP (`list_binaries`). If the target binary is not yet imported, import only that binary incrementally via MCP (`import_binary("/workspace/repo/...")`) or `ghidra-mcp.py import-binary <path>`.
+5. Check loaded binaries via MCP (`list_project_binaries`). If the target binary is not yet imported, import only that binary incrementally via MCP (`import_binary("/workspace/repo/...")`) or `ghidra-mcp.py import-binary <path>`.
 6. If public SDK `.h` headers exist and are not yet loaded for that program, import them via `ghidra-mcp.py import-headers --program <name> <headers-dir>`.
 
 ### Phase 2: Anchor Identification
@@ -130,8 +130,8 @@ flowchart TD
 \`\`\`
 
 ## Exported Artifacts
-- Functions: [INDEX.md](../../re-exports/INDEX.md)
-- Types: [types.h](../../re-exports/types.h)
+- Functions: [INDEX.md](../re-exports/INDEX.md)
+- Types: [types.h](../re-exports/types.h)
 
 ## Recommended Change & Dynamic Verification
 1. Configuration change to test.

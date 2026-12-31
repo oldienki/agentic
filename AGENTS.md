@@ -48,7 +48,7 @@ Language workflows for `WORKFLOW.md` Phase 4: `rust`, `go`, `python`, `fs`, `bas
 | `docs/SKETCH.md` or `docs/sketches/<name>.md` | AI + User (`agentic/STYLE.md`) | Living high-level visions and phased roadmaps (`agentic/SKETCH.md`); sliced into proposals, never executed directly. |
 | `docs/proposals/<name>.md` | AI + User (`agentic/STYLE.md`) | Concrete architecture change proposals (`agentic/PROPOSAL.md`, `agentic/VALIDATE.md`); archived to `docs/proposals/done/<yymmdd>_<name>.md`. |
 | `docs/presentations/` & `docs/deepdives/` | Mixed | Modular slide decks (`agentic/PRESENTATION.md`) and local TTS audio/video Deep Dives (`agentic/DEEPDIVE.md`). |
-| `docs/re-notes/` & `re-exports/` | AI (`agentic/STYLE.md`) | Ghidra reverse-engineering reports, persistent annotations, and exported `.c`/`.h` views (`agentic/GHIDRA.md`, `.ghidra.json`). |
+| `docs/re-notes/` & `docs/re-exports/` | AI (`agentic/STYLE.md`) | Ghidra reverse-engineering reports, persistent annotations, and exported `.c`/`.h` views (`agentic/GHIDRA.md`, `.ghidra.json`). |
 
 ## Non-Negotiable Rules
 

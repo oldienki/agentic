@@ -19,7 +19,7 @@ An audit of `agentic/` uncovered concrete defects that silently weaken verificat
 - `scripts/agentic-lint.py:402` infers Standard plan tier solely from `high` risk or presence of `## Scope`, silently downgrading a `normal`-risk Standard plan missing `## Scope` to Minor.
 - `tools/ghidra/ghidra-mcp.py:114` and `:593` default exports to `docs/re-exports`, while `AGENTS.md:51`, `REARCHITECT.md:21,37`, `GHIDRA.md:133-134`, and `skills/ghidra/SKILL.md:19` reference `re-exports/`.
 - `GHIDRA.md:66` instructs agents to call `list_binaries`, whereas the real `pyghidra-mcp` tool is `list_project_binaries`.
-- `lang/rust/REVIEW.md:170` and `lang/fs/REVIEW.md:170` end with unclosed fenced code blocks, and `PRESENTATION.md:122` contains an unquoted broken image link (`![alt](assets/diagram.png)`).
+- `lang/rust/REVIEW.md:170` and `lang/fs/REVIEW.md:170` end with unclosed fenced code blocks.
 - `.github/workflows/ghidra-mcp.yml:5` triggers only on `main` even though the repository default branch is `master`, and no GitHub Actions workflow runs the unit test suites (`just test`).
 - `agentic/` lacks `.gitignore` (allowing `__pycache__/` to dirty the repo) and `docs/NOTES.md` (recording framework-specific development rules).
 
@@ -47,7 +47,6 @@ An audit of `agentic/` uncovered concrete defects that silently weaken verificat
 - Standardize Ghidra export paths on `docs/re-exports/` in `AGENTS.md`, `REARCHITECT.md`, `GHIDRA.md` (including report template links `../re-exports/INDEX.md` and `../re-exports/types.h`), and `skills/ghidra/SKILL.md`.
 - Replace `list_binaries` with `list_project_binaries` in `GHIDRA.md:66`.
 - Close the trailing code fence in `lang/rust/REVIEW.md` and `lang/fs/REVIEW.md`.
-- Wrap `![alt](assets/diagram.png)` in inline backticks in `PRESENTATION.md:122`.
 - Update `.github/workflows/ghidra-mcp.yml` push trigger to `branches: [main, master]`.
 
 ## 5. Trade-offs
@@ -78,12 +77,12 @@ Execute via `agentic/WORKFLOW.md` (Standard change plan in `project/PLAN_correct
    - **Tips and hints:** Keep `TestTemplatesMatchLinter.test_plan_template` passing by updating `PLAN_FIELDS` and `templates/plan.md` together. Update `plan_text()` helper in `test_agentic_lint.py` to support explicit `tier` and `tier=None` (legacy) cases.
    - **References:** `scripts/agentic-lint.py:303-321`, `scripts/agentic-lint.py:365-410`, `scripts/tests/test_agentic_lint.py:44-60`, `templates/plan.md:1-15`.
 
-2. **Task 2: Fix Ghidra doc drift, unclosed review fences, and `PRESENTATION.md` link**
-   - **Goal:** Align `docs/re-exports/` and `list_project_binaries`, close trailing fences in Rust/F# `REVIEW.md`, and quote the example image link in `PRESENTATION.md`.
-   - **Files to touch:** `AGENTS.md`, `REARCHITECT.md`, `GHIDRA.md`, `skills/ghidra/SKILL.md`, `lang/rust/REVIEW.md`, `lang/fs/REVIEW.md`, `PRESENTATION.md`.
-   - **Approach:** Replace `re-exports/` references with `docs/re-exports/` (and `../../re-exports/` in `GHIDRA.md` report template with `../re-exports/`, since reports live in `docs/re-notes/`). Replace `list_binaries` with `list_project_binaries` in `GHIDRA.md:66`. Append closing triple backticks to `lang/rust/REVIEW.md` and `lang/fs/REVIEW.md`. Wrap `![alt](assets/diagram.png)` in backticks in `PRESENTATION.md:122`.
+2. **Task 2: Fix Ghidra doc drift and unclosed review fences**
+   - **Goal:** Align `docs/re-exports/` and `list_project_binaries`, and close trailing fences in Rust/F# `REVIEW.md`.
+   - **Files to touch:** `AGENTS.md`, `REARCHITECT.md`, `GHIDRA.md`, `skills/ghidra/SKILL.md`, `lang/rust/REVIEW.md`, `lang/fs/REVIEW.md`.
+   - **Approach:** Replace `re-exports/` references with `docs/re-exports/` (and `../../re-exports/` in `GHIDRA.md` report template with `../re-exports/`, since reports live in `docs/re-notes/`). Replace `list_binaries` with `list_project_binaries` in `GHIDRA.md:66`. Append closing triple backticks to `lang/rust/REVIEW.md` and `lang/fs/REVIEW.md`.
    - **Tips and hints:** Verify with a quick script that no unclosed fenced code blocks remain in `lang/*/REVIEW.md` and no `re-exports/` references lack the `docs/` prefix (except relative `../re-exports/`).
-   - **References:** `tools/ghidra/ghidra-mcp.py:114`, `GHIDRA.md:66,133-134`, `lang/rust/REVIEW.md:160-170`, `lang/fs/REVIEW.md:160-170`, `PRESENTATION.md:122`.
+   - **References:** `tools/ghidra/ghidra-mcp.py:114`, `GHIDRA.md:66,133-134`, `lang/rust/REVIEW.md:160-170`, `lang/fs/REVIEW.md:160-170`.
 
 3. **Task 3: Add `.gitignore`, `docs/NOTES.md`, fix `ghidra-mcp.yml`, and add `ci.yml`**
    - **Goal:** Keep bytecode/caches out of Git, document `agentic/` project overrides, fix Ghidra image workflow branch trigger, and run unit tests + document lint in GitHub Actions.
@@ -121,3 +120,9 @@ Execute via `agentic/WORKFLOW.md` (Standard change plan in `project/PLAN_correct
 ## 9. Open Questions
 
 None.
+
+## Validation Record
+
+- **Validated:** 2026-12-31 @ `45e362b` (body `sha256:733d28d808a0`)
+- **Findings:** 1 critical, 0 warning, 0 note — all resolved
+  - `critical` (#1): `PRESENTATION.md:122` already wraps `![alt](assets/diagram.png)` in inline backticks; removed the false claim and unnecessary `PRESENTATION.md` edit from Sections 2, 4, and 6.

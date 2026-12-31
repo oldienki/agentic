@@ -2,7 +2,7 @@ name: Build and Publish Ghidra MCP Image
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
     paths:
       - "tools/ghidra/**"
       - ".github/workflows/ghidra-mcp.yml"

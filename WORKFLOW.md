@@ -98,7 +98,7 @@ Each plan records this metadata directly below the Workflow Reference blockquote
 - **Verification Tier:** The minimum gate any task in the plan may use: `dependency` when the plan contains a High-Risk Category task, otherwise `fast`. Section 4.0 raises the gate for individual tasks as required; it never lowers a task below this minimum. See Verification Gates.
 - **Last Update:** ISO 8601 timestamp of the most recent Execution Log change.
 
-Only one plan may hold Status `active` per branch. A plan on another branch never blocks work on the current branch. This rule is branch-scoped: with Git worktrees, plans on branches checked out in other worktrees do not block the current branch either.
+Only one plan may hold Status `active` per branch. A plan on another branch never blocks work on the current branch. Because `project/` is local and untracked, each Git worktree keeps its own `project/` directory unless symlinked, so plans in another worktree do not block the current branch either.
 
 When the circuit breaker sets a task to `blocked`, set the plan's Status to `blocked` as well. When the user provides guidance and the task resumes, return the plan's Status to `active`.
 
@@ -209,7 +209,7 @@ Execute tasks in list order.
 Reorder only when tasks are independent, and record the reordering in the Execution Log.
 Do not skip a task without explicit user direction.
 
-Write the tests from the Triad Test Plan before writing the implementation code.
+Write the tests from the Triad Test Plan before writing the implementation code for bug fixes and stable contracts. For exploratory API design, refactors, or FFI/hardware boundaries where test-first causes signature churn, write the Triad tests alongside the implementation within the same task before running Phase 4 verification. The Testing Triad Mandate still applies in full to every executable task.
 
 To ensure resilience against context window resets ("fresh context problem"), every task MUST be split into a Specification (defined during Phase 2) and an Execution Log (filled during Phases 3–4).
 
@@ -303,7 +303,7 @@ Classify every failure before attempting a fix:
 - **Dependency failure:** An upstream package, crate, or module fails independent of this task's code.
 - **Flaky-test failure:** A test fails intermittently with no code change between runs.
 
-**CIRCUIT BREAKER:** Count only Implementation failures against the limit. One fix attempt is one verify-fix-verify cycle on a single task. If Implementation failures are not resolved after **2 consecutive fix attempts** on the same task, the agent MUST stop. Mark the task `blocked`, document the failure classification and evidence in Discovered Gotchas & Constraints, and ask the user for guidance to prevent infinite fix loops.
+**CIRCUIT BREAKER:** Count only Implementation failures against the limit. One fix attempt is one verify-fix-verify cycle addressing the same root cause or failing check on a single task. If the same Implementation failure is not resolved after **2 consecutive fix attempts** (or the agent makes no forward progress across 2 consecutive cycles), the agent MUST stop. Mark the task `blocked`, document the failure classification and evidence in Discovered Gotchas & Constraints, and ask the user for guidance to prevent infinite fix loops. Fixing one failure and hitting a distinct follow-up check (for example, a new linter warning in freshly added lines) starts a fresh count for that distinct cause.
 
 Environment, Dependency, Baseline, and Flaky-test failures never consume an Implementation fix attempt. Document the classification and evidence in Discovered Gotchas & Constraints, and ask the user for the next action if the failure blocks verification.
 
@@ -356,6 +356,7 @@ git diff --stat <base_commit>..HEAD
 git diff <base_commit>..HEAD
 ```
 Exclude every out-of-plan Trivial commit listed in Discovered Gotchas & Constraints from the review scope. Review those commits only where they overlap a file the plan changed.
+If the branch was rebased or merged from an upstream branch after Phase 0, resolve the effective base with `git merge-base <upstream_branch> HEAD` (or update `Base Commit` to the new base commit and record the reason and date in Discovered Gotchas & Constraints) so Phase 5 reviews only this plan's commits.
 
 ### 5.2 Conduct Change Review
 

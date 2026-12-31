@@ -139,6 +139,15 @@ Replace the section on re-validation. Do not keep older records.
 
 `agentic-lint.py check` reads this record. It reports a stale validation when the proposal text no longer matches the fingerprint, or when commits after `<short_hash>` changed files the proposal references.
 
+### 5.4 Commit Validated Proposal
+
+Before transitioning to `agentic/WORKFLOW.md` Phase 0, commit the updated proposal and its `Validation Record` (after user confirmation if scope or trade-offs changed) so implementation starts on a clean worktree:
+```bash
+git add docs/proposals/<name>.md
+git commit -m "Validate architecture proposal: <name>"
+```
+Verify `python3 agentic/scripts/agentic-lint.py check --only proposals,validation` reports zero errors and zero staleness warnings. Do not push unless the user asks.
+
 ---
 
 ## Validation Summary
@@ -182,4 +191,5 @@ The agent's work is complete when all items are checked:
 - [ ] Hidden pitfalls (concurrency, migration, partial failure, silent breakage, test gaps) were actively searched for.
 - [ ] Findings were presented to the user with severity, evidence, and suggested resolutions.
 - [ ] Approved amendments were applied to the proposal file in place.
-- [ ] The validation outcome (including date and validated commit hash) was recorded in the proposal.
+- [ ] The validation outcome (including date, validated commit hash, and body fingerprint) was recorded in the proposal.
+- [ ] The validated proposal was committed (or left uncommitted only if the user explicitly requested it) and passes `agentic-lint.py check --only proposals,validation`.

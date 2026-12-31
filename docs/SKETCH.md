@@ -92,7 +92,7 @@ Each slice becomes one concrete proposal under `agentic/PROPOSAL.md`, validated 
    - Extract the common 3-stage review workflow, metadata headers, report templates, escalation rules, and Phase 5 integration into `agentic/REVIEW.md`.
    - Refactor `lang/rust/REVIEW.md`, `lang/fs/REVIEW.md`, `lang/python/REVIEW.md`, and `lang/bash/REVIEW.md` into slim language supplements with full parity (including `Range`, `docs/NOTES.md`, and multi-language routing).
    - Normalize section headings across all `lang/*/review_roles/*.md` files to match one documented schema.
-3. **Workflow Ergonomics, Links, Skills, and Style Rules** *(planned)*:
+3. **Workflow Ergonomics, Links, Skills, and Style Rules** *(implemented: `7087fdf`, `407f0a1`, `31c6209`)*:
    - Standardize file-relative Markdown links across `templates/*.md`, `WORKFLOW.md`, `PROPOSAL.md`, `SKETCH.md`, and `ARTICLE.md`.
    - Define the post-validation commit handoff in `VALIDATE.md` and align `skills/validate/SKILL.md`.
    - Slim all `skills/*/SKILL.md` files into thin entrypoints and add missing `revision` and `request` skills.

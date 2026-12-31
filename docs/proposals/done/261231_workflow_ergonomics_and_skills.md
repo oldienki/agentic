@@ -1,10 +1,11 @@
 # Architecture Proposal: Workflow Ergonomics, Links, Skills, and Style Rules
 
-> **Note:** This proposal follows the workflow defined in [PROPOSAL.md](../../PROPOSAL.md).
+> **Note:** This proposal follows the workflow defined in [PROPOSAL.md](../../../PROPOSAL.md).
 
 - **Author:** Alexey Sudachan & Antigravity
 - **Created:** 2026-12-31
-- **Status:** created
+- **Status:** implemented
+- **Implemented:** 2026-12-31
 
 ## 1. Summary
 

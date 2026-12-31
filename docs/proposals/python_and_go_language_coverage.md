@@ -95,3 +95,8 @@ Execute via `agentic/WORKFLOW.md` (Standard change plan in `project/PLAN_python_
 ## 9. Open Questions
 
 None.
+
+## Validation Record
+
+- **Validated:** 2026-12-31 @ `cdeead7` (body `sha256:a0aec83d8f2c`)
+- **Findings:** 0 critical, 0 warning, 0 note — validated clean (verified `REVIEW.md` supplement layout, `agentic-lint.py --self` role schema, and all registration targets).

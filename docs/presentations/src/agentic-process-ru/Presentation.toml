@@ -1,0 +1,47 @@
+[presentation]
+title = "Процесс агентной разработки"
+subtitle = "Как превратить хаотичные AI-сессии в воспроизводимый инженерный цикл"
+author = "Oldie"
+date = "2027-01"
+lang = "ru"
+master = "agentic-process"
+engine = "typst"
+theme = "clean-light"
+aspect_ratio = "16:9"
+formats = ["slidecast"]
+paginate = true
+footer = "Процесс агентной разработки"
+title_slide = true
+section_slides = false
+
+[themes]
+light = "clean-light"
+dark = "technical-dark"
+
+[mermaid]
+theme = "auto"
+
+[lint]
+max_words = 115
+max_bullets = 8
+max_code_lines = 16
+
+[[segments]]
+file = "problem.md"
+title = "Зачем нужна структура"
+
+[[segments]]
+file = "lifecycle.md"
+title = "Жизненный цикл и тиры"
+
+[[segments]]
+file = "setup.md"
+title = "Подключение к проекту"
+
+[[segments]]
+file = "execution.md"
+title = "Реализация и ревью"
+
+[[segments]]
+file = "tradeoffs.md"
+title = "Компромиссы и инструменты"

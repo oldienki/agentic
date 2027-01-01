@@ -1,0 +1,47 @@
+[presentation]
+title = "El proceso de desarrollo agéntico"
+subtitle = "De sesiones ad-hoc con IA a un flujo de ingeniería repetible"
+author = "Oldie"
+date = "2027-01"
+lang = "es"
+master = "agentic-process"
+engine = "typst"
+theme = "clean-light"
+aspect_ratio = "16:9"
+formats = ["slidecast"]
+paginate = true
+footer = "Proceso de desarrollo agéntico"
+title_slide = true
+section_slides = false
+
+[themes]
+light = "clean-light"
+dark = "technical-dark"
+
+[mermaid]
+theme = "auto"
+
+[lint]
+max_words = 115
+max_bullets = 8
+max_code_lines = 16
+
+[[segments]]
+file = "problem.md"
+title = "Por qué importa la estructura"
+
+[[segments]]
+file = "lifecycle.md"
+title = "Ciclo de vida y rigor"
+
+[[segments]]
+file = "setup.md"
+title = "Configuración del repositorio"
+
+[[segments]]
+file = "execution.md"
+title = "Ejecución y revisión"
+
+[[segments]]
+file = "tradeoffs.md"
+title = "Compromisos y herramientas"

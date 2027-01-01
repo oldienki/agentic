@@ -1,0 +1,46 @@
+[presentation]
+title = "The Agentic Development Process"
+subtitle = "Turning ad-hoc AI coding into a repeatable engineering workflow"
+author = "Oldie"
+date = "2027-01"
+lang = "en"
+engine = "typst"
+theme = "clean-light"
+aspect_ratio = "16:9"
+formats = ["slidecast"]
+paginate = true
+footer = "Agentic Development Process"
+title_slide = true
+section_slides = false
+
+[themes]
+light = "clean-light"
+dark = "technical-dark"
+
+[mermaid]
+theme = "auto"
+
+[lint]
+max_words = 115
+max_bullets = 8
+max_code_lines = 16
+
+[[segments]]
+file = "problem.md"
+title = "Why Structure Matters"
+
+[[segments]]
+file = "lifecycle.md"
+title = "Lifecycle & Rigor"
+
+[[segments]]
+file = "setup.md"
+title = "Repository Setup"
+
+[[segments]]
+file = "execution.md"
+title = "Execution & Review"
+
+[[segments]]
+file = "tradeoffs.md"
+title = "Trade-offs & Tools"

@@ -5,8 +5,8 @@ This document defines the workflow, structure, design guidelines, and CLI toolin
 ## Operating Model
 
 * **Source of truth:** Every presentation lives as plain-text Markdown segments and a `Presentation.toml` manifest under `docs/presentations/src/<doc-name>/`.
-* **Read-only outputs:** Compiled artifacts (`pdf`, standalone single-file dynamic `html`, read-only `pptx`) are written to `docs/presentations/<doc-name>.<ext>`. All edits happen in source files, never in compiled outputs.
-* **Git tracking:** Both sources (`docs/presentations/src/<doc-name>/`) and final compiled outputs (`docs/presentations/<doc-name>.<ext>`) are committed to Git. Ephemeral caches, stitched Markdown, Mermaid SVGs, and slide preview PNGs stay in `.cache/presentation/` (gitignored).
+* **Read-only outputs:** Compiled document artifacts (`pdf`, standalone single-file dynamic `html`, read-only `pptx`) are written to `docs/presentations/<doc-name>.<ext>`. Portable dual-theme slidecast bundles (`slidecast`) are written to `output/slidecasts/<doc-name>/` (gitignored). All edits happen in source files, never in compiled outputs.
+* **Git tracking:** Both sources (`docs/presentations/src/<doc-name>/`) and final compiled document outputs (`docs/presentations/<doc-name>.<ext>`) are committed to Git. Ephemeral caches, stitched Markdown, Mermaid SVGs, slide preview PNGs, and `output/slidecasts/` binary bundles stay gitignored.
 * **Pluggable engines:** Each presentation declares its rendering engine in `Presentation.toml` (`engine = "marp"` by default). Each engine runs in its own Docker image under `agentic/tools/presentation/engines/<engine>/` so builds are reproducible across machines and new engines (for example, Slidev or Typst) can be added without breaking existing decks.
 * **Visual verification is mandatory:** An agent must never ship a deck after checking Markdown alone. Render preview PNGs and inspect them visually alongside headless overflow checks.
 
@@ -25,6 +25,13 @@ docs/presentations/
 │       └── assets/                # Local PNG/JPG/SVG images used by this deck
 ├── <doc-name>.pdf                 # Final read-only output (tracked in Git)
 └── <doc-name>.html                # Standalone single-file HTML (inlined assets, tracked in Git)
+
+output/slidecasts/                 # Gitignored portable dual-theme slidecast bundles
+└── <doc-name>/
+    ├── slidecast.json             # Schema v1 manifest (slides, chapters, speaker notes)
+    └── slides/
+        ├── light/01.webp ...      # Light-theme rendered slides (or .svg for vector engines)
+        └── dark/01.webp ...       # Dark-theme rendered slides (or .svg for vector engines)
 
 .cache/presentation/               # Gitignored ephemeral build artifacts & PNG previews
 ├── mermaid/<hash>.svg             # Content-addressed Mermaid SVG cache
@@ -52,15 +59,20 @@ subtitle = "Request processing & policy evaluation pipeline"
 author = "Engineering Team"
 date = "2026-12"                   # Optional static label (avoid volatile timestamps)
 lang = "en"                        # Default "en"; non-English decks use `<doc-name>-<lang>`
+master = ""                        # Optional: master deck name for localized parity checks (e.g. "system-architecture")
 engine = "marp"                    # Engine under agentic/tools/presentation/engines/<engine>/
-theme = "technical-dark"           # "clean-light", "technical-dark", project theme, or path to .css
+theme = "technical-dark"           # Primary theme for pdf/html/pptx: "clean-light", "technical-dark", or .css
 aspect_ratio = "16:9"              # "16:9" or "4:3"
-formats = ["pdf", "html"]          # One or more of: "pdf", "html", "pptx"
+formats = ["pdf", "html"]          # One or more of: "pdf", "html", "pptx", "slidecast"
 paginate = true
 footer = "Service Architecture"
 header = ""                        # Optional top header
 title_slide = true                 # Auto-generate cover slide from metadata
 section_slides = false             # Auto-insert divider slide before each segment with `title`
+
+[themes]                           # Dual-theme pair used by `slidecast` and `--theme light|dark|all`
+light = "clean-light"
+dark = "technical-dark"
 
 [mermaid]
 theme = "auto"                     # "auto" matches light/dark theme; or "default", "neutral", "dark", "forest"
@@ -220,6 +232,19 @@ Verify:
 
 ---
 
+## Portable Slidecast Export & Multilingual Parity (`Article -> Presentation -> DeepDive`)
+
+When `"slidecast"` is included in `presentation.formats` (or passed via `build --formats slidecast`), `presentation.py` builds a dual-theme (`light` and `dark`) bundle under `output/slidecasts/<doc-name>/` containing `slidecast.json` (`schema_version = 1`) and `slides/{light,dark}/01.webp ...`:
+
+* **Dual-theme verification:** `check` and `preview` default to `--theme all` when `"slidecast"` is enabled (validating overflow in both `light` and `dark` themes while keeping `.cache/presentation/<doc>/slides/manifest.json` synced to the primary theme). Use `--theme light` or `--theme dark` during rapid single-segment iteration.
+* **Speaker notes & stable IDs:** `slidecast.json` assigns deterministic IDs (`title`, `section:<segment>`, `<segment>#<n>`) and extracts human speaker notes from HTML comments while stripping Marp directives and ignoring comments inside fenced code blocks.
+* **3-language structural blueprint (`ru` / `en` / `es`):** Author one master deck first, then adapt localized decks natively per language with `presentation.master = "<master-doc>"` while keeping identical segment filenames, slide counts, slide IDs, and chapter counts. Verify 1:1 structural parity on the host (zero Docker) before building:
+  ```bash
+  python3 agentic/tools/presentation/presentation.py check-parity <master> <loc-1> <loc-2> --strict
+  ```
+
+---
+
 ## CLI Quick Reference
 
 All commands run from the host project root using `python3 agentic/tools/presentation/presentation.py`:
@@ -229,9 +254,10 @@ All commands run from the host project root using `python3 agentic/tools/present
 | `build-image [--engine marp]` | Build engine Docker image locally |
 | `init <doc-name> [options]` | Scaffold `docs/presentations/src/<doc-name>/` with `Presentation.toml` and starter segments |
 | `list` | List all presentations, engines, formats, and built artifact status |
-| `check <doc-name> [--segment f] [--variant v] [--static-only] [--strict]` | Validate TOML, assets, density budgets, and Chromium slide overflow |
-| `preview <doc-name> [--segment f] [--variant v]` | Render slide PNGs into `.cache/presentation/<doc-name>/slides/` |
-| `build <doc-name> [--variant v] [--formats pdf,html] [--force]` | Build final outputs into `docs/presentations/<doc-name>.<ext>` (`--all` builds all decks) |
+| `check <doc-name> [--segment f] [--variant v] [--theme default\|light\|dark\|all] [--static-only] [--strict]` | Validate TOML, assets, density budgets, and Chromium slide overflow |
+| `check-parity <master> <loc...> [--variant v] [--strict]` | Verify 1:1 slide ID, segment, and chapter parity across localized decks (host-only, no Docker) |
+| `preview <doc-name> [--segment f] [--variant v] [--theme default\|light\|dark\|all]` | Render slide PNGs into `.cache/presentation/<doc-name>/` |
+| `build <doc-name> [--variant v] [--formats pdf,html,pptx,slidecast] [--force]` | Build final outputs into `docs/presentations/` and `output/slidecasts/` (`--all` builds all decks) |
 | `watch <doc-name> [--port 8080]` | Run local live-reload preview server for human editing |
 
 To register all `agentic/skills/` (including `presentation`) in `agy` and Claude Code, run `just -f agentic/Justfile link-skills` (or `python3 agentic/scripts/link-skills.py --workspace .`).

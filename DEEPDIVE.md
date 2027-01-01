@@ -5,8 +5,8 @@ This document defines the workflow, script format, pronunciation rules, slide sy
 ## Operating Model
 
 * **Source of truth:** Every episode lives as plain-text Markdown dialogue segments and a `DeepDive.toml` manifest under `docs/deepdives/src/<slug>/` (tracked in Git).
-* **Generated media stays out of Git:** Compiled audio and video (`mp3`, `opus`, `wav`, `mp4`) are written to `output/deepdives/<slug>.<ext>` (gitignored). Per-line TTS caches and preview clips live in `.cache/deepdive/` (gitignored).
-* **100% local synthesis:** All built-in engines run completely offline inside Docker containers on CPU (`kokoro` for natural English, `piper` for fast Russian and English). No source documents or scripts leave the machine.
+* **Generated media stays out of Git:** Compiled audio, video, and narrated slidecast bundles (`mp3`, `opus`, `wav`, `mp4`, `<slug>.slidecast/`) are written to `output/deepdives/` (gitignored). Per-line TTS caches and preview clips live in `.cache/deepdive/` (gitignored).
+* **100% local synthesis:** All built-in engines run completely offline inside Docker containers on CPU (`kokoro` for natural English and Spanish, `piper` for fast Russian and English). No source documents or scripts leave the machine.
 * **Pluggable TTS engines:** Each episode declares `engine = "kokoro"` or `engine = "piper"` in `DeepDive.toml`. Adding another engine only requires creating `agentic/tools/deepdive/engines/<engine>/Dockerfile` and `runner.py`.
 * **Per-line SHA256 cache:** Every spoken turn is cached individually by `(engine, voice, speed, lang, speech_text)`. Editing one line re-synthesizes only that line and re-stitches audio/video in seconds via `ffmpeg` with EBU R128 loudness normalization.
 * **Declarative slide sync (zero manual timestamps):** For `mp4` video, dialogue segments declare `<!-- slide: ... -->` cues referencing slides from a linked presentation under `docs/presentations/src/<doc-name>/`. Exact per-slide durations, smooth crossfades, MP4 chapters, and toggleable soft subtitles are computed automatically from synthesized clip lengths.
@@ -24,9 +24,14 @@ docs/deepdives/
         ├── walkthrough.md         # Dialogue segment 2
         └── takeaways.md           # Dialogue segment 3
 
-output/deepdives/                  # Gitignored compiled audio/video outputs
+output/deepdives/                  # Gitignored compiled audio/video/slidecast outputs
 ├── <slug>.mp3
-└── <slug>.mp4                     # Slide-synced H.264 video with chapters + soft subtitles
+├── <slug>.mp4                     # Slide-synced H.264 video with chapters + soft subtitles
+└── <slug>.slidecast/              # Portable dual-theme narrated slidecast bundle
+    ├── slidecast.json             # Schema v1 manifest (slides, audio, subtitles, timeline, chapters)
+    ├── audio.m4a                  # Normalized mono AAC 48 kHz 96k (+faststart)
+    ├── subtitles.vtt              # UTF-8 WebVTT subtitles with <v Speaker> tags
+    └── slides/{light,dark}/...    # Copied dual-theme slides from linked presentation bundle
 
 .cache/deepdive/                   # Gitignored per-line WAV cache, silence clips, previews
 ├── tts/<engine>/<hash>.wav
@@ -51,7 +56,7 @@ author = "Engineering Team"
 date = "2026-12"
 lang = "en"                        # Default "en"; non-English uses `<slug>-<lang>`
 engine = "kokoro"                  # "kokoro" (natural EN) | "piper" (RU + EN)
-formats = ["mp3", "mp4"]           # "mp3", "opus", "wav", "mp4" (slide-synced video)
+formats = ["mp3", "mp4"]           # "mp3", "opus", "wav", "mp4", "slidecast"
 output_dir = "output/deepdives"    # Gitignored output directory
 presentation = "system-architecture"  # Optional: link presentation in docs/presentations/src/<doc>/ for MP4
 slide_transition_ms = 300          # Crossfade duration between slides in MP4 (0 = hard cut)
@@ -89,7 +94,7 @@ title = "Real Failure Walkthrough"
 
 | Engine | Languages | Recommended Voices | Notes |
 | :--- | :--- | :--- | :--- |
-| `kokoro` | English (US/UK), ES, FR, IT, PT, JA, ZH | US: `am_michael`, `af_heart`, `af_bella`, `am_adam`, `am_puck`, `af_sarah`; UK: `bm_george`, `bf_emma` | Natural conversational prosody on CPU (82M ONNX). Tune `speed` per voice (`am_michael` sounds snappiest at `1.20–1.28`, `af_heart` at `1.10–1.18`). |
+| `kokoro` | English (US/UK), ES, FR, IT, PT, JA, ZH | US: `am_michael`, `af_heart`, `af_bella`, `am_adam`, `am_puck`, `af_sarah`; UK: `bm_george`, `bf_emma`; ES: `em_alex`, `ef_dora` | Natural conversational prosody on CPU (82M ONNX). `init --lang es` defaults to `em_alex` (`1.08`) and `ef_dora` (`1.05`). |
 | `piper` | Russian, English | RU: `ru_RU-dmitri-medium`, `ru_RU-irina-medium`; EN: `en_US-ryan-medium`, `en_US-lessac-medium` | Very fast ONNX CPU synthesis; clean narrator tone. |
 
 ---
@@ -138,6 +143,18 @@ When `presentation = "<doc-name>"` is set in `DeepDive.toml` and `mp4` is includ
    * Encodes compact `1600×900` H.264 (`-tune stillimage -g 240 -pix_fmt yuv420p`) + `AAC 48 kHz 128k` (EBU R128 `loudnorm`) + `-movflags +faststart`.
    * Embeds clickable **MP4 chapters** from `[[segments]]` titles and a toggleable **soft subtitle track** (`mov_text`) built from clean `raw_text` (preserving real technical spelling rather than phonetic TTS expansions).
 4. **Slide pacing rule:** Aim to switch slides every **15–60 seconds** at natural topic shifts (`check` warns if a single slide stays up longer than `max_slide_secs`, default `90`s).
+
+## Portable Narrated Slidecast (`slidecast`)
+
+When `presentation = "<doc-name>"` is set in `DeepDive.toml` and `"slidecast"` is included in `formats` (or passed via `--formats slidecast`):
+
+1. **Automatic dual-theme deck export:** `deepdive.py` checks `output/slidecasts/<doc-name>/slidecast.json` freshness against `docs/presentations/src/<doc-name>/` and runs `presentation.py build <doc-name> --formats slidecast` automatically when missing or stale.
+2. **Portable bundle output:** `deepdive.py build` writes `output/deepdives/<slug>.slidecast/` atomically (preventing self-overwrite even when `<slug> == <presentation>`), bundling:
+   * `audio.m4a`: EBU R128 loudness-normalized mono AAC (`48 kHz`, `96k`, `-movflags +faststart`).
+   * `subtitles.vtt`: UTF-8 WebVTT captions with `<v Speaker>` voice spans.
+   * `slides/{light,dark}/...`: dual-theme slides copied from the linked presentation bundle.
+   * `slidecast.json`: schema v1 manifest (`mode = "deepdive"`) with monotonic millisecond `timeline[]` keyed by stable `slide_id` (`title`, `intro.md#1`, …) and chapter timestamps (`timeline[-1].end_ms == audio.duration_ms`).
+3. **Multilingual `Article -> Presentation -> DeepDive` workflow (`ru` / `en` / `es`):** Verify 1:1 structural parity across localized decks with `presentation.py check-parity <master> <loc...> --strict`, then script each language's DeepDive dialogue natively (`piper` for `ru`, `kokoro` for `en` and `es`) using the same `<!-- slide: ... -->` progression so web players switch languages cleanly by active slide ID.
 
 ---
 
@@ -226,8 +243,8 @@ All commands run from the host project root using `python3 agentic/tools/deepdiv
 | `init <slug> [options]` | Scaffold `docs/deepdives/src/<slug>/` with `DeepDive.toml` and starter segment |
 | `list` | List all Deep Dives, languages, engines, and built artifact status |
 | `check <slug> [--segment f] [--strict]` | Host-only static lint (speakers, duration, slide refs, slide pacing, unpronounceable tokens) |
-| `preview <slug> [--segment f] [--formats mp3,mp4]` | Synthesize preview MP3 or MP4 into `.cache/deepdive/<slug>/` |
-| `build <slug> [--formats mp3,opus,wav,mp4] [--force]` | Synthesize final normalized audio/video into `output/deepdives/<slug>.<ext>` (`--all` builds all) |
+| `preview <slug> [--segment f] [--formats mp3,mp4,slidecast]` | Synthesize preview MP3, MP4, or slidecast into `.cache/deepdive/<slug>/` |
+| `build <slug> [--formats mp3,opus,wav,mp4,slidecast] [--force]` | Synthesize final normalized outputs into `output/deepdives/` (`--all` builds all) |
 
 ---
 

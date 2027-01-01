@@ -41,46 +41,53 @@
   )
   set text(
     font: ("Inter", "Noto Sans", "DejaVu Sans"),
-    size: 18pt,
+    size: 18.5pt,
+    weight: 500,
+    top-edge: "ascender",
+    bottom-edge: "descender",
     fill: theme_palette.fg,
   )
-  set par(leading: 0.65em, spacing: 0.85em)
+  show strong: set text(weight: 700)
+  set par(leading: 0.95em, spacing: 1.15em)
+  set list(spacing: 0.9em, tight: false)
+  set enum(spacing: 0.9em, tight: false)
   show heading.where(level: 1): it => {
     set text(size: 30pt, weight: "bold", fill: theme_palette.fg_heading)
     block(
       width: 100%,
-      below: 12pt,
+      below: 16pt,
       stroke: (bottom: 1.5pt + theme_palette.border),
-      inset: (bottom: 6pt),
+      inset: (bottom: 8pt),
       it.body,
     )
   }
   show heading.where(level: 2): it => {
     set text(size: 22pt, weight: "bold", fill: theme_palette.accent)
-    block(below: 8pt, it.body)
+    block(below: 10pt, it.body)
   }
   show heading.where(level: 3): it => {
     set text(size: 18pt, weight: "bold", fill: theme_palette.fg_heading)
-    block(below: 6pt, it.body)
+    block(below: 9pt, it.body)
   }
   show raw.where(block: true): it => {
-    set text(font: ("JetBrains Mono", "DejaVu Sans Mono"), size: 13pt, fill: theme_palette.fg)
+    set text(font: ("JetBrains Mono", "DejaVu Sans Mono"), size: 13.5pt, weight: 500, fill: theme_palette.fg)
+    set par(leading: 0.9em)
     block(
       width: 100%,
       fill: theme_palette.bg_code,
       stroke: 1pt + theme_palette.border,
       radius: 6pt,
-      inset: 10pt,
+      inset: (x: 12pt, y: 11pt),
       it,
     )
   }
   show raw.where(block: false): it => {
     box(
       fill: theme_palette.bg_code,
-      inset: (x: 4pt, y: 1.5pt),
+      inset: (x: 4pt, y: 2pt),
       outset: (y: 1pt),
       radius: 3pt,
-      text(font: ("JetBrains Mono", "DejaVu Sans Mono"), size: 15pt, fill: theme_palette.fg, it),
+      text(font: ("JetBrains Mono", "DejaVu Sans Mono"), size: 0.88em, weight: 500, fill: theme_palette.fg, it),
     )
   }
   show link: it => text(fill: theme_palette.accent, it)
@@ -91,7 +98,7 @@
   fill: theme_palette.accent_soft,
   stroke: 1pt + theme_palette.accent,
   radius: 999pt,
-  inset: (x: 10pt, y: 3pt),
+  inset: (x: 11pt, y: 5pt),
   text(size: 12pt, weight: "semibold", fill: theme_palette.accent, body),
 )
 
@@ -114,7 +121,7 @@
     fill: bg,
     stroke: (left: 4pt + brd),
     radius: (right: 6pt),
-    inset: (x: 14pt, y: 10pt),
+    inset: (x: 15pt, y: 12pt),
     body,
   )
 }
@@ -136,12 +143,13 @@
 )
 
 #let slide_table(columns: 2, ..cells) = {
-  set text(size: 14pt)
+  set text(size: 13.5pt)
+  set par(leading: 0.78em)
   table(
     columns: (1fr,) * columns,
     stroke: 0.75pt + theme_palette.border,
     fill: (_, y) => if y == 0 { theme_palette.bg_subtle } else { none },
-    inset: (x: 10pt, y: 7pt),
+    inset: (x: 10pt, y: 6.5pt),
     ..cells,
   )
 }
@@ -149,8 +157,10 @@
 #let slide_frame(slide_id: "", slide_class: "", body) = {
   context [#metadata((id: slide_id, page: here().page())) <slide-marker>]
   if slide_class == "compact" {
-    set text(size: 15pt)
-    set par(leading: 0.55em, spacing: 0.65em)
+    set text(size: 15.5pt)
+    set par(leading: 0.8em, spacing: 0.85em)
+    set list(spacing: 0.72em, tight: false)
+    set enum(spacing: 0.72em, tight: false)
     body
   } else if slide_class == "lead" {
     align(horizon + center, body)

@@ -385,6 +385,20 @@
           color: var(--foreground);
           font-family: var(--font-app);
         }
+        :host(:fullscreen) {
+          background: var(--background);
+          width: 100vw;
+          height: 100dvh;
+          padding: 1rem;
+          display: flex !important;
+          flex-direction: column;
+          justify-content: center;
+          align-items: center;
+        }
+        :host(:fullscreen) .player {
+          width: min(100%, calc((100dvh - 110px) * 16 / 9));
+          margin: auto;
+        }
         .player {
           border: 1px solid var(--border);
           border-radius: 8px;

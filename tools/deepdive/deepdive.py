@@ -561,6 +561,54 @@ def cmd_build(args: argparse.Namespace) -> int:
     return rc
 
 
+def _load_slidecast_pack():
+    pres_dir = str(SCRIPT_DIR.parent / "presentation")
+    if pres_dir not in sys.path:
+        sys.path.insert(0, pres_dir)
+    import slidecast_pack  # pylint: disable=import-outside-toplevel
+
+    return slidecast_pack
+
+
+def cmd_pack(args: argparse.Namespace) -> int:
+    project_root = resolve_project_root(args.project_root)
+    sp = _load_slidecast_pack()
+    try:
+        bundle_dirs = [
+            sp.resolve_bundle_dir(t, project_root=project_root, kind="deepdive")
+            for t in args.targets
+        ]
+        pack_id = sp.resolve_pack_id(bundle_dirs, pack_id=args.name)
+        if args.out:
+            raw_out = Path(args.out)
+            out_path = raw_out if raw_out.is_absolute() else (project_root / raw_out)
+        else:
+            out_path = project_root / DEFAULT_OUTPUT_REL / f"{pack_id}.slidecast.json"
+
+        result = sp.pack_slidecast(
+            bundle_dirs,
+            out_path=out_path,
+            pack_id=pack_id,
+            default_lang=args.default_lang,
+            write_viewer=not args.no_viewer,
+        )
+    except (OSError, ValueError) as exc:
+        print(f"[error] {exc}", file=sys.stderr)
+        return 1
+
+    for warn in result.warnings:
+        print(f"  [warn] {warn}")
+    print(
+        f"[ok] Packed SLIDECAST ({result.slide_format}, {result.slide_count} slide(s), "
+        f"langs={','.join(result.langs)}, default={result.default_lang}): {result.pack_path}"
+    )
+    if result.viewer_path:
+        print(f"  Viewer: {result.viewer_path}")
+    if result.copied_assets:
+        print(f"  Assets: {len(result.copied_assets)} file(s) copied beside pack")
+    return 0
+
+
 def cmd_build_image(args: argparse.Namespace) -> int:
     ensure_docker()
     engines = discover_engines()
@@ -640,6 +688,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_build.add_argument("--image", default=None, help="Override engine Docker image")
     p_build.add_argument("--timeout", type=int, default=None, help="Docker timeout in seconds (0 disables)")
     p_build.set_defaults(func=cmd_build)
+
+    p_pack = sub.add_parser(
+        "pack",
+        help="Pack 1-N localized Deep Dive slidecast bundles into one portable .slidecast.json + HTML viewer (no Docker)",
+    )
+    p_pack.add_argument("targets", nargs="+", help="One or more deep dive slugs or bundle directory paths")
+    p_pack.add_argument("--name", default=None, help="Output pack identifier (default: derived from first bundle)")
+    p_pack.add_argument("--default-lang", default=None, help="Default language code (default: first bundle lang)")
+    p_pack.add_argument("--out", default=None, help="Output .slidecast.json path (default: output/deepdives/<name>.slidecast.json)")
+    p_pack.add_argument("--no-viewer", action="store_true", help="Skip generating sibling <name>.preview.html viewer")
+    p_pack.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
+    p_pack.set_defaults(func=cmd_pack)
 
     p_img = sub.add_parser("build-image", help="Build the Docker image for a local TTS engine")
     p_img.add_argument("--engine", default="kokoro", help="Engine name (kokoro, piper) or 'all'")

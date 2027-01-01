@@ -44,7 +44,7 @@ flowchart TD
 1. **Shared Packaging Module (`tools/presentation/slidecast_pack.py`):**
    - Pure Python 3.11+ standard library module (zero third-party dependencies, zero Docker invocation).
    - Accepts 1–3 input slidecast bundle directories (resolved either by presentation/deepdive slug under `output/slidecasts/<slug>` or `output/deepdives/<slug>.slidecast`, or by explicit directory path).
-   - Reads each bundle's `slidecast.json` (`schema_version == 1`), validates consistent `slide_format` (`"svg"` or `"webp"`), validates distinct language codes (`ru`, `en`, `es`, or any non-empty BCP-47 tag), and enforces 1:1 `slide_id` parity across all packed languages (matching `check-parity` invariants).
+   - Reads each bundle's `slidecast.json` (`schema_version == 1`), validates consistent `slide_format` (`"svg"` or `"webp"`), validates consistent theme sets (`themes`, requiring both `"light"` and `"dark"` or identical non-empty sets across packed bundles), validates distinct language codes (`ru`, `en`, `es`, or any non-empty BCP-47 tag), and enforces 1:1 `slide_id` parity across all packed languages (matching `check-parity` invariants). Allows per-language `mode` (`"deck"` or `"deepdive"`) so a narrated master language can pack alongside a silent localized deck. Validates `--default-lang` (defaults to the first target bundle's `lang`; raises `ValueError` if an explicit `--default-lang` is absent from packed bundles).
    - Rejects embedded raster payloads (`data:image/(?!svg\+xml\b)`) inside any SVG slide (preserving Typst's vector Mermaid `data:image/svg+xml` embeds) and verifies every referenced slide, audio, and subtitle file stays inside its bundle directory (path containment).
    - Produces the `slidecast-pack` v1 JSON file (`<name>.slidecast.json`) using atomic write (`tmp` + `os.replace`):
      - For `slide_format == "svg"`: inlines UTF-8 SVG text directly into `langs[lang].slides[i].light` and `.dark`. Silent vector decks emit literally **one** portable file (`<name>.slidecast.json`).
@@ -186,14 +186,14 @@ Execute this proposal under [WORKFLOW.md](../../WORKFLOW.md) using the **Standar
    - **Files to touch:** `tools/presentation/slidecast_pack.py` (new).
    - **Approach:** Implement bundle discovery, `slidecast.json` v1 validation, path-containment checks (`resolve().relative_to(bundle_dir)`), 1:1 `slide_id` parity validation across languages, SVG raster-embed rejection (`data:image/(?!svg\+xml\b)`), SVG inlining, WebP and `.m4a` SHA-256 hashing and sibling copying, atomic JSON write, and HTML viewer embedding (`<` -> `\u003c`, `\u2028`/`\u2029` escaping).
    - **Tips and hints:** Keep `slidecast_pack.py` 100% Python 3.11+ stdlib (`hashlib`, `json`, `os`, `pathlib`, `re`, `shutil`, `tempfile`). Raise `ValueError` for invalid bundles/inputs so CLI wrappers cleanly print `[error]` and return exit code `1`.
-   - **References:** `tools/presentation/deck_structure.py:320-380`, `tools/presentation/engines/typst/runner.py:72,1557-1579`, `tools/deepdive/common.py:1123-1157`.
+   - **References:** `tools/presentation/deck_structure.py:50-80`, `tools/presentation/engines/typst/runner.py:72,1557-1579`, `tools/deepdive/common.py:1123-1157`.
 
 2. **Task 2: Standalone Single-Page HTML Viewer Template (`slidecast_viewer.html`)**
    - **Goal:** Create a self-contained, zero-dependency HTML/CSS/JS viewer supporting Blog layout, Presentation mode, and Grid mode across all languages and themes.
    - **Files to touch:** `tools/presentation/slidecast_viewer.html` (new).
    - **Approach:** Build one HTML file with a sentinel placeholder (`<!--SLIDECAST_DATA_PLACEHOLDER-->`) replaced by `render_viewer_html()` when embedding data (and gracefully rendering an interactive dropzone/file-picker when opened without embedded data or via `?src=`). Render the slide stage inside a Shadow DOM host using SysNotes light/dark CSS tokens. Implement WebVTT parsing (`<v Speaker>`), default-off subtitles auto-enabled on page-locale/audio-lang mismatch, blog dropdown subtitle drawer below the presentation, presentation multi-line bottom overlay, slide-ID-aligned language switching, speaker notes drawer, keyboard shortcuts, and URL hash/query state sync (`#lang=...&theme=...&layout=...&slide=...&cc=...`).
    - **Tips and hints:** Use `textContent` (never `innerHTML`) for titles, headings, notes, and subtitle cues. Defensively strip `<script>` tags from parsed SVG before mounting in Shadow DOM. Keep CSS compact and readable with zero external fonts or CDN URLs.
-   - **References:** `blog/src/styles/theme.css` color palette (`#fdfdfd`/`#282728`/`#006cac` light, `#212737`/`#eaedf3`/`#33e066` dark, `736px` column width).
+   - **References:** SysNotes color palette (`#fdfdfd`/`#282728`/`#006cac` light, `#212737`/`#eaedf3`/`#33e066` dark, `736px` column width).
 
 3. **Task 3: Wire `pack` Subcommand in `presentation.py` and `deepdive.py`**
    - **Goal:** Expose `pack` in both host CLIs with clear defaults, error reporting, and exit codes.
@@ -231,6 +231,7 @@ Execute this proposal under [WORKFLOW.md](../../WORKFLOW.md) using the **Standar
 ### Tips and Hints
 - When `deepdive.py` imports `slidecast_pack.py` from `../presentation/slidecast_pack.py`, insert `str(Path(__file__).resolve().parent.parent / "presentation")` cleanly (or load via `importlib.util.spec_from_file_location`) without mutating global module state unexpectedly during tests.
 - When serializing JSON for HTML embedding, always escape `<` -> `\u003c`, `>` -> `\u003e`, `&` -> `\u0026`, `\u2028` -> `\\u2028`, `\u2029` -> `\\u2029`.
+- In `slidecast_viewer.html`, load sibling `<name>.<lang>.m4a` and `<name>.assets/*.webp` through native `<audio src>` and `<img src>` attributes rather than `fetch()`, because browsers allow relative media tags over `file://` while blocking `fetch()` on opaque origins.
 - Keep all test runs clean of `__pycache__` using `PYTHONDONTWRITEBYTECODE=1`.
 
 ### Reference Material
@@ -257,3 +258,13 @@ Execute this proposal under [WORKFLOW.md](../../WORKFLOW.md) using the **Standar
 ## 9. Open Questions
 
 None. All format, CLI, and viewer layout requirements are resolved.
+
+## Validation Record
+
+- **Validated:** 2027-01-01 @ `736120a` (body `sha256:25a8a49389c6`)
+- **Findings:** 0 critical, 3 warning, 1 note — all resolved in place
+  - `warning` (#1): Section 6 Task 1 cited `tools/presentation/deck_structure.py:320-380` for `is_within_roots`/`atomic_replace_dir`, which actually live at lines 50–80; corrected anchor to `tools/presentation/deck_structure.py:50-80`.
+  - `warning` (#2): Section 4 did not explicitly specify `--default-lang` validation, theme-set consistency across bundles, or per-language mixed `deck`/`deepdive` modes; amended Section 4 with explicit rules.
+  - `warning` (#3): Section 7 did not warn implementers to load sibling `.m4a` and `.webp` via `<audio src>`/`<img src>` rather than `fetch()` for `file://` compatibility; added guidance to Section 7.
+  - `note` (#1): Section 6 Task 2 referenced external consumer path `blog/src/styles/theme.css`; replaced with direct SysNotes palette values so internal path tracking stays clean.
+

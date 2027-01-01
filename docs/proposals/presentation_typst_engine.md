@@ -66,6 +66,7 @@ Create `tools/presentation/engines/typst/md_to_typst.py` (pure Python 3.11+ stdl
   - Segments ending in `.typ` pass through directly as Typst slide bodies without Markdown translation.
   - Split into slides on standalone `// ---` lines outside fenced raw blocks (` ``` `).
   - Extract speaker notes from `// note: ...` lines (or `/* note: ... */` blocks) outside raw blocks so `slidecast.json` carries speaker notes for `.typ` segments as well.
+  - Scan `#image("...")` calls outside raw blocks during `check`, `preview`, and `build` to enforce `is_within_roots`, file existence, and strict `.svg`-only extension (rewriting local relative paths to repo-root-relative `/<rel>` paths for `typst --root`).
 
 ### 4.3 Dual Built-in Themes (`themes/clean-light.typ`, `themes/technical-dark.typ`)
 
@@ -82,23 +83,23 @@ Create `tools/presentation/engines/typst/md_to_typst.py` (pure Python 3.11+ stdl
 Implement `runner.py` exposing the exact same container CLI contract as `engines/marp/runner.py` (`--manifest`, `--repo-root`, `--cache-dir`, `--output-dir`, `--slidecast-dir`, `--action check|preview|build|watch`, `--variant`, `--segment`, `--formats`, `--theme`, `--force`, `--static-only`, `--strict`):
 
 - **Deterministic overflow detection (`action_check`):**
-  - Emit `#metadata("<slide_id>") <slide-start>` at the start of every slide plus `#metadata("__end__") <slide-end>` at the end of the final slide.
-  - Run `typst query --root <repo_root> <deck.typ> "<slide-start>"` (and total page count from `<slide-end>`) with bounded timeout `TYPST_TIMEOUT_SECS = 120`.
+  - Emit `#context metadata((id: "<slide_id>", page: here().page())) <slide-marker>` at the start of every slide plus `#context metadata((id: "__end__", page: here().page())) <slide-marker>` at the end of the final slide.
+  - Run `typst query --root <repo_root> --field value <deck.typ> "<slide-marker>"` with bounded timeout `TYPST_TIMEOUT_SECS = 120` to obtain `[{"id": "...", "page": 1}, ..., {"id": "__end__", "page": N}]`.
   - Compute each slide's page span (`next_page - cur_page`; last slide: `end_page - cur_page + 1`). Any slide with `page_span > 1` produces a deterministic overflow error naming the exact `slide_id`, `source`, and extra page count — zero headless browser needed.
   - Run across both `light` and `dark` themes when `--theme` resolves to `"all"` (default when `"slidecast"` is in `formats`).
 - **Mermaid preprocessing:**
   - Reuse the exact same `build_mermaid_config(cfg, theme_name, is_dark=...)` and `render_mermaid_svg()` SHA256 cache contract in `.cache/presentation/mermaid/` (so light/dark Mermaid SVGs are cached and never re-rendered unnecessarily; `mmdc` is invoked with bounded timeout `MMDC_TIMEOUT_SECS = 120`).
 - **SVG `slidecast` build (`action_build`):**
   - For each theme (`light`, `dark`):
-    1. Stitch and compile `.typ` -> per-slide SVGs via `typst compile --root <repo_root> --format svg <deck.typ> <tmp>/slide-{0p}.svg`.
+    1. Stitch and compile `.typ` -> per-slide SVGs via `typst compile --root <repo_root> --format svg <deck.typ> <tmp>/slide-{0p}.svg`, sorting rendered files by parsed integer page number (`int(re.search(r"(\d+)$", p.stem).group(1))`).
     2. Verify compiled SVG count equals stitched slide count (catches any unexpected page spill even if `build` runs directly).
-    3. Optimize each SVG via `svgo` (`SVGO_TIMEOUT_SECS = 60`) with a deterministic per-slide ID prefix (`s{idx:02d}-`, via a temporary or generated `svgo.config.mjs` using `prefixIds` with `prefix: "s01-"` and preserving `viewBox`) so mounting multiple slide SVGs into one HTML document never collides on `<defs>` IDs.
+    3. Optimize each SVG via `svgo` v4 (`SVGO_TIMEOUT_SECS = 60`) with a deterministic per-slide ID prefix via a generated `svgo.config.mjs` (`plugins: ["preset-default", { name: "prefixIds", params: { prefix: "s01", delim: "-" } }]`; SVGO v4 `preset-default` preserves `viewBox` by default without `removeViewBox: false`) so mounting multiple slide SVGs into one HTML document never collides on `<defs>` IDs.
     4. Assert zero `data:image/` embedded raster payloads in the optimized SVG text.
     5. Extract integer `width` and `height` from the root `<svg viewBox="0 0 W H">` attribute (`svg_dimensions()`).
   - Write `slidecast.json` v1 (`"engine": "typst"`, `"slide_format": "svg"`, `"themes": ["light", "dark"]`, `"slides"`, `"chapters"`) into a sibling staging temp directory and swap into `output/slidecasts/<out_stem>/` via `atomic_replace_dir()` with `finally` cleanup.
   - Track per-format `inputs_hash` (hashing manifest, segments, referenced SVG assets, both `.typ` theme files, and `SLIDECAST_SCHEMA_VERSION`) in `build-state-<variant>.json`.
 - **Visual preview (`action_preview`):**
-  - Compile via `typst compile --root <repo_root> --format png --ppi 120 <deck.typ> <slides_dir>/slide.{0p}.png` (`1600x900` for `16:9`), write `manifest.json`, and atomically sync canonical `slides/` on `--theme all`.
+  - Compile via `typst compile --root <repo_root> --format png --ppi 120 <deck.typ> <slides_dir>/slide.{0p}.png` (`1600x900` for `16:9`), sorting rendered PNGs by parsed integer page number, write `manifest.json`, and atomically sync canonical `slides/` on `--theme all`.
 
 ### 4.5 Host CLI, `deck_structure.py`, Docker, CI, and Docs
 
@@ -107,12 +108,12 @@ Implement `runner.py` exposing the exact same container CLI contract as `engines
   - Move shared `atomic_replace_dir()` helper into `deck_structure.py` (or keep it shared between `marp/runner.py` and `typst/runner.py` to avoid duplication).
 - **`tools/presentation/presentation.py`:**
   - In `cmd_check()`: generalize `--static-only` host execution from `if args.static_only and engine.name == "marp":` to `if args.static_only and (engine.dockerfile_dir / "runner.py").is_file():` so `typst` also supports zero-Docker `--static-only` checks.
-  - In `cmd_init()`: change `--formats` default to `None` and resolve default by engine (`"slidecast"` for `"typst"`, `"pdf,html"` for `"marp"`). Emit `[engine.typst]` comment/table and `[themes]` block when initializing a `typst` deck.
+  - In `cmd_init()`: change `--formats` default to `None`, resolve default by engine (`"slidecast"` for `"typst"`, `"pdf,html"` for `"marp"`), and validate engine-specific allowed formats (`{"slidecast"}` for `"typst"`, exiting with a clear hint to use `--engine marp` for `pdf`/`html`/`pptx`). Emit `[themes]` and `[engine.typst]` when initializing a `typst` deck.
   - In `cmd_watch()`: if `engine.name == "typst"`, exit cleanly with an informative error pointing to `preview`/`build` (or `marp` for live watch).
 - **Docker, CI, and `Justfile`:**
-  - Add `tools/presentation/engines/typst/Dockerfile` (`node:22-bookworm-slim`, pinned Typst release download verified by `uname -m` for `x86_64`/`aarch64`, `chromium`, fonts, `python3`, `@mermaid-js/mermaid-cli`, `puppeteer-core`, `svgo`, copying `deck_structure.py` and `engines/typst/*`).
+  - Add `tools/presentation/engines/typst/Dockerfile` (`node:22-bookworm-slim`, pinned Typst release download verified by `uname -m` for `x86_64`/`aarch64`, `chromium`, fonts, `python3`, `@mermaid-js/mermaid-cli`, `puppeteer-core`, `svgo@^4.0.0`, copying `deck_structure.py` and `engines/typst/*`).
   - Add `.github/workflows/presentation-typst.yml` mirroring `presentation-marp.yml` (context `./tools/presentation`, file `./tools/presentation/engines/typst/Dockerfile`, image `ghcr.io/<owner>/presentation-typst:latest`, path filter `tools/presentation/deck_structure.py`, `tools/presentation/engines/typst/**`, `.github/workflows/presentation-typst.yml`).
-  - Parameterize `Justfile:publish-presentation-image engine="marp"` using `presentation_image_prefix` (matching `deepdive_image_prefix`) while preserving backwards compatibility with `PRESENTATION_MARP_IMAGE`.
+  - Parameterize `Justfile:publish-presentation-image engine="marp"` using `presentation_image_prefix` (matching `deepdive_image_prefix`) while keeping `PRESENTATION_MARP_IMAGE` precedence when `engine == "marp"`.
 - **Documentation:**
   - Update `PRESENTATION.md` and `skills/presentation/SKILL.md` to document `engine = "typst"`, SVG-only `slidecast` scope, pure-vector invariant, `.typ` segments, `typst query` overflow checks, and `build-image --engine typst`.
 
@@ -152,16 +153,17 @@ Execute this proposal through the Planning and Execution Workflow (`WORKFLOW.md`
 Triggered `WORKFLOW.md` High-Risk Categories: **public API or public interface** (new engine `typst`, `deck_structure.py` `.typ` support, `presentation.py` `--static-only`/`init` behavior) and **deployment configuration or infrastructure** (`tools/presentation/engines/typst/Dockerfile`, `.github/workflows/presentation-typst.yml`, `Justfile`). Use `Risk Tier: high:public-api,infrastructure` and `Verification Tier: dependency` in the plan.
 
 ### Phase 1 — Shared `.typ` Structure, Host CLI Generalization, and `md_to_typst.py`
-- **Goal:** Support `.typ` segments in `deck_structure.py`, generalize `presentation.py` for non-Marp engines (`--static-only`, `init --engine typst`, `watch` guard), and implement the pure-stdlib Markdown-to-Typst translator.
+- **Goal:** Support `.typ` segments in `deck_structure.py`, deduplicate `atomic_replace_dir()`, generalize `presentation.py` for non-Marp engines (`--static-only`, `init --engine typst` with engine format validation, `watch` guard), and implement the pure-stdlib Markdown-to-Typst translator.
 - **Files to touch:**
   - `tools/presentation/deck_structure.py`
+  - `tools/presentation/engines/marp/runner.py`
   - `tools/presentation/presentation.py`
   - `tools/presentation/engines/typst/md_to_typst.py` (new)
   - `tools/presentation/tests/test_presentation.py`
   - `tools/presentation/tests/test_typst_engine.py` (new)
 - **Approach:**
-  1. Add `split_typst_slides()`, `extract_typst_speaker_notes()`, and `atomic_replace_dir()` to `deck_structure.py`, and dispatch `.typ` vs `.md` in `extract_deck_structure()` so `check-parity` works identically on `.typ` decks.
-  2. In `presentation.py`: generalize `--static-only` check to `(engine.dockerfile_dir / "runner.py").is_file()`; default `init --formats` to `"slidecast"` when `--engine typst` (emitting `[themes]` and `[engine.typst]`); reject `watch` cleanly for `typst`.
+  1. Add `split_typst_slides()`, `extract_typst_speaker_notes()`, and `atomic_replace_dir()` to `deck_structure.py`, import `atomic_replace_dir` in `engines/marp/runner.py` (removing its local duplicate), and dispatch `.typ` vs `.md` in `extract_deck_structure()` so `check-parity` works identically on `.typ` decks.
+  2. In `presentation.py`: generalize `--static-only` check to `(engine.dockerfile_dir / "runner.py").is_file()`; default `init --formats` to `"slidecast"` when `--engine typst`, validate engine-specific allowed formats (`{"slidecast"}` for `typst`), and emit `[themes]` + `[engine.typst]`; reject `watch` cleanly for `typst`.
   3. Implement `engines/typst/md_to_typst.py` translating headings, bullets, numbered lists, inline emphasis/code/links, fenced code blocks, pipe tables, `.svg` images, Mermaid placeholders, and Marp layout helper divs (`.callout`, `.two-cols*`, `.badge`, `.caption`) into Typst calls with safe Typst escaping.
 - **Tips and hints:**
   - Ensure Typst escaping does not double-escape URLs inside `#link("...")[...]` or raw fenced code blocks.
@@ -181,13 +183,13 @@ Triggered `WORKFLOW.md` High-Risk Categories: **public API or public interface**
 - **Approach:**
   1. Write `clean-light.typ` and `technical-dark.typ` matching the color palette and typography tokens of `engines/marp/themes/*.css` (`960pt x 540pt` for `16:9`, `960pt x 720pt` for `4:3`, slide helpers `slide_frame`, `title_slide`, `section_slide`, `callout`, `two_cols`, `badge`, `caption`).
   2. Implement `runner.py` reusing `deck_structure.py` (`parse_manifest`, `resolve_theme_variants`, `is_within_roots`, `atomic_replace_dir`, `slide_id_for_parts`, `extract_speaker_notes`).
-  3. Enforce strict format allowlist (`SUPPORTED_FORMATS = {"slidecast"}`) and strict vector-only asset allowlist (`.svg` only; reject `.png`/`.jpg`/`.jpeg`/`.webp`/`.gif`/`.bmp` with clear message pointing to `engine = "marp"`).
-  4. Implement `action_check()`: density lint + asset validation + `typst query` slide-span overflow check (`TYPST_TIMEOUT_SECS = 120`) across resolved themes (`light`, `dark`, `all`).
-  5. Implement `action_preview()`: `typst compile --format png --ppi 120` into `.cache/presentation/<doc>/slides[-light|-dark]/` + `manifest.json` with atomic canonical `slides/` sync on `--theme all`.
-  6. Implement `action_build()` for `"slidecast"`: dual-theme `typst compile --format svg`, `svgo` optimization with deterministic per-slide `prefixIds` (`s{idx:02d}-`, `SVGO_TIMEOUT_SECS = 60`), zero `data:image/` raster check, `svg_dimensions()` from `viewBox`, `slidecast.json` v1 (`"engine": "typst"`, `"slide_format": "svg"`), per-format `inputs_hash` in `build-state-<variant>.json`, and atomic directory swap.
+  3. Enforce strict format allowlist (`SUPPORTED_FORMATS = {"slidecast"}`) and strict vector-only asset allowlist (`.svg` only; reject `.png`/`.jpg`/`.jpeg`/`.webp`/`.gif`/`.bmp` with clear message pointing to `engine = "marp"`), scanning both Markdown image refs and native `.typ` `#image("...")` calls (outside raw blocks).
+  4. Implement `action_check()`: density lint + asset validation + `typst query --field value <deck.typ> "<slide-marker>"` reading `#context metadata((id: ..., page: here().page())) <slide-marker>` (`TYPST_TIMEOUT_SECS = 120`) across resolved themes (`light`, `dark`, `all`).
+  5. Implement `action_preview()`: `typst compile --format png --ppi 120` into `.cache/presentation/<doc>/slides[-light|-dark]/` + `manifest.json` (numeric page sort) with atomic canonical `slides/` sync on `--theme all`.
+  6. Implement `action_build()` for `"slidecast"`: dual-theme `typst compile --format svg` (numeric page sort), `svgo` v4 optimization with deterministic per-slide `prefixIds` (`prefix: "s01"`, `delim: "-"`, `SVGO_TIMEOUT_SECS = 60`), zero `data:image/` raster check, `svg_dimensions()` from `viewBox`, `slidecast.json` v1 (`"engine": "typst"`, `"slide_format": "svg"`), per-format `inputs_hash` in `build-state-<variant>.json`, and atomic directory swap.
 - **Tips and hints:**
   - Always invoke `typst compile` and `typst query` with `--root <repo_root>` and use repo-root-relative paths (`/<rel>`) inside generated `.typ` `#image(...)` calls so Typst can read both `docs/presentations/src/<doc>/assets/*.svg` and `.cache/presentation/mermaid/*.svg` while staying strictly contained inside `repo_root`.
-  - Pass a generated temporary `svgo.config.mjs` per slide (or prefix group) so `prefixIds` deterministically prefixes every ID with `s{idx:02d}-` and preserves `viewBox` (`removeViewBox: false`).
+  - Pass a generated temporary `svgo.config.mjs` per slide with `plugins: ["preset-default", { name: "prefixIds", params: { prefix: f"s{idx:02d}", delim: "-" } }]` (do not pass removed `removeViewBox: false` in SVGO v4).
   - Use `PYTHONDONTWRITEBYTECODE=1` and test with `-W error::ResourceWarning`.
 - **References:**
   - `tools/presentation/engines/marp/runner.py` (`resolve_theme_variants`, `build_mermaid_config`, `render_mermaid_svg`, `build_slidecast_chapters`, `action_build`)
@@ -287,3 +289,15 @@ Triggered `WORKFLOW.md` High-Risk Categories: **public API or public interface**
 ## 9. Open Questions
 
 - **Non-blocking:** Exact pinned Typst release tag in `engines/typst/Dockerfile` (`ARG TYPST_VERSION`, e.g., `0.13.1`) — confirm latest stable Linux musl tarball naming (`typst-x86_64-unknown-linux-musl.tar.xz` / `typst-aarch64-unknown-linux-musl.tar.xz`) during Phase 3 implementation.
+
+## Validation Record
+
+- **Validated:** 2027-01-01 @ `6050d8b` (body `sha256:e31b9f963de4`)
+- **Findings:** 2 critical, 4 warning, 1 note — all resolved
+  - `critical` (#1): Plain `#metadata("<slide_id>")` does not emit page numbers in `typst query`; amended Sections 4.4 and 6 (Phase 2) to emit `#context metadata((id: "<slide_id>", page: here().page())) <slide-marker>` and query with `--field value`.
+  - `critical` (#2): Verified against live SVGO v4 that `removeViewBox: false` is removed from `preset-default` (`viewBox` is preserved by default); amended Sections 4.4, 4.5, and 6 (Phase 2) to pin `svgo@^4.0.0` and use `plugins: ["preset-default", { name: "prefixIds", params: { prefix: "s01", delim: "-" } }]`.
+  - `warning` (#3): Native `.typ` segments could bypass static raster/path checks; amended Sections 4.2 and 6 (Phase 2) to scan `#image("...")` calls outside raw blocks for `is_within_roots`, existence, and `.svg`-only extension.
+  - `warning` (#4): Added `tools/presentation/engines/marp/runner.py` to Phase 1 "Files to touch" when moving `atomic_replace_dir()` into `deck_structure.py`.
+  - `warning` (#5): Added engine-specific format validation in `presentation.py:cmd_init` (`{"slidecast"}` for `typst`) so invalid `--formats` fail immediately at `init`.
+  - `warning` (#6): Specified integer page-number sorting for `typst compile` SVG/PNG outputs in Sections 4.4 and 6 (Phase 2).
+  - `note` (#7): Clarified preserving `PRESENTATION_MARP_IMAGE` precedence in `Justfile:publish-presentation-image` when `engine == "marp"`.

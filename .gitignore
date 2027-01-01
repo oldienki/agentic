@@ -6,3 +6,8 @@ __pycache__/
 # Local caches and workflow artifacts
 .cache/
 project/
+.agents/
+.skills/
+.calude/
+/AGENTS.md
+

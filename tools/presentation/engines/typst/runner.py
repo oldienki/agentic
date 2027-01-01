@@ -69,6 +69,7 @@ SVG_VIEWBOX_RE = re.compile(
     re.IGNORECASE,
 )
 PAGE_NUM_RE = re.compile(r"(\d+)$")
+EMBEDDED_RASTER_RE = re.compile(r"data:image/(?!svg\+xml\b)", re.IGNORECASE)
 
 
 @dataclass
@@ -385,6 +386,7 @@ def build_mermaid_config(
     return {
         "theme": m_theme,
         "themeVariables": theme_vars,
+        "htmlLabels": False,
         "flowchart": {
             "htmlLabels": False,
             "useMaxWidth": True,
@@ -932,7 +934,7 @@ def stitch_deck(
             f"{entry.typst_body}\n"
             "]"
         )
-    slide_blocks.append('#context metadata((id: "__end__", page: here().page())) <slide-marker>')
+    slide_blocks.append('#context [#metadata((id: "__end__", page: here().page())) <slide-marker>]')
 
     typst_source = theme_code.rstrip() + "\n\n" + setup_inline + "\n" + "\n\n".join(slide_blocks) + "\n"
     return StitchResult(
@@ -1092,7 +1094,7 @@ def optimize_svg_with_svgo(src_svg: Path, dst_svg: Path, *, id_prefix: str) -> N
             )
 
     svg_text = dst_svg.read_text(encoding="utf-8")
-    if "data:image/" in svg_text.lower():
+    if EMBEDDED_RASTER_RE.search(svg_text):
         raise RuntimeError(
             f"Generated SVG '{dst_svg.name}' contains embedded data:image/ raster payload; "
             "Typst engine supports pure vector presentations only (use engine = 'marp' for rasters)"

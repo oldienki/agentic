@@ -212,6 +212,7 @@ class TestTypstRunnerSlidecastAndInvariants(unittest.TestCase):
         self.assertTrue(variants[1][3])
         dark_m = typst_runner.build_mermaid_config(cfg, "custom-dark", is_dark=True)
         self.assertEqual(dark_m["themeVariables"]["primaryTextColor"], "#e5ebf5")
+        self.assertFalse(dark_m["htmlLabels"])
 
         # Clean 3 slides -> 3 pages -> 0 errors
         ok_markers = [
@@ -382,7 +383,23 @@ class TestTypstRunnerSlidecastAndInvariants(unittest.TestCase):
         )
         (self.src / "native.typ").write_text('= Good\n#image("assets/logo.svg")\n', encoding="utf-8")
 
-        # Embedded data:image/ in SVGO output raises RuntimeError
+        # Embedded data:image/svg+xml (Typst vector SVG embed) is allowed, while data:image/png is rejected
+        vec_svg = self.repo / "vec_in.svg"
+        vec_dst = self.repo / "vec_out.svg"
+        vec_svg.write_text('<svg viewBox="0 0 10 10"><image href="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="/></svg>', encoding="utf-8")
+
+        def fake_svgo_vec(cmd: list[str], **_kwargs):
+            Path(cmd[-1]).write_text(vec_svg.read_text(encoding="utf-8"), encoding="utf-8")
+            return mock.Mock(returncode=0, stderr="", stdout="")
+
+        with (
+            mock.patch.object(typst_runner.shutil, "which", return_value="/usr/bin/svgo"),
+            mock.patch.object(typst_runner.subprocess, "run", side_effect=fake_svgo_vec),
+        ):
+            typst_runner.optimize_svg_with_svgo(vec_svg, vec_dst, id_prefix="s01")
+        self.assertTrue(vec_dst.is_file())
+
+        # Embedded data:image/png in SVGO output raises RuntimeError
         raw_svg = self.repo / "in.svg"
         dst_svg = self.repo / "out.svg"
         raw_svg.write_text('<svg viewBox="0 0 10 10"><image href="data:image/png;base64,AAA"/></svg>', encoding="utf-8")

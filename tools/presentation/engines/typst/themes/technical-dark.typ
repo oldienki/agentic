@@ -147,7 +147,7 @@
 }
 
 #let slide_frame(slide_id: "", slide_class: "", body) = {
-  context metadata((id: slide_id, page: here().page())) <slide-marker>
+  context [#metadata((id: slide_id, page: here().page())) <slide-marker>]
   if slide_class == "compact" {
     set text(size: 15pt)
     set par(leading: 0.55em, spacing: 0.65em)

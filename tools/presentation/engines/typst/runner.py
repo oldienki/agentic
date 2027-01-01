@@ -42,6 +42,11 @@ from md_to_typst import (  # pylint: disable=wrong-import-position
     escape_typst_string,
     translate_slide_markdown,
 )
+from md_to_html import (  # pylint: disable=wrong-import-position
+    render_html_slide,
+    render_section_html_slide,
+    render_title_html_slide,
+)
 
 RUNNER_VERSION = "1.0.0"
 SLIDECAST_SCHEMA_VERSION = 1
@@ -1075,7 +1080,7 @@ def optimize_svg_with_svgo(src_svg: Path, dst_svg: Path, *, id_prefix: str) -> N
         cfg_file.write_text(
             "export default {\n"
             "  plugins: [\n"
-            '    "preset-default",\n'
+            '    { name: "preset-default", params: { overrides: { convertShapeToPath: false } } },\n'
             f'    {{ name: "prefixIds", params: {{ prefix: {json.dumps(id_prefix)}, delim: "-" }} }},\n'
             "  ],\n"
             "};\n",
@@ -1398,7 +1403,13 @@ def action_build(
     formats_override: list[str] | None,
     force: bool,
     slidecast_dir: Path | None = None,
+    slidecast_format: str = "svg",
 ) -> int:
+    sc_fmt = slidecast_format.strip().lower()
+    if sc_fmt not in {"svg", "html"}:
+        raise ValueError(
+            f"Unsupported --slidecast-format '{slidecast_format}' (expected 'svg' or 'html')"
+        )
     v_spec = cfg.variants.get(variant, {}) if variant else {}
     if formats_override:
         formats = [f.lower() for f in formats_override]
@@ -1444,6 +1455,8 @@ def action_build(
         return 1
 
     out_stem = f"{cfg.doc_name}-{variant}" if variant else cfg.doc_name
+    if sc_fmt == "html":
+        out_stem = f"{out_stem}-html"
     out_path = effective_slidecast_dir / out_stem
     inputs_hash = compute_inputs_hash(
         cfg,
@@ -1452,9 +1465,9 @@ def action_build(
         [v[2] for v in dual_variants],
         repo_root=repo_root,
         variant=variant,
-    )
+    ) + f"-{sc_fmt}"
 
-    state_file = doc_cache / f"build-state-{variant or 'default'}.json"
+    state_file = doc_cache / f"build-state-{variant or 'default'}-{sc_fmt}.json"
     state_data: dict[str, Any] = {"runner_version": f"typst-{RUNNER_VERSION}", "formats": {}}
     if state_file.is_file():
         try:
@@ -1497,6 +1510,72 @@ def action_build(
                 return 1
             if not ref_slides:
                 ref_slides = t_stitch.slides
+
+            if sc_fmt == "html":
+                width = 960
+                height = 720 if cfg.aspect_ratio == "4:3" else 540
+                rel_list = []
+                with tempfile.TemporaryDirectory(prefix=f"typst-html-svg-{slot}-") as tmp_str:
+                    tmp_dir = Path(tmp_str)
+                    for idx, entry in enumerate(t_stitch.slides, start=1):
+                        if entry.is_native_typst:
+                            raise RuntimeError(
+                                f"Segment '{entry.source_file}' is native .typ; "
+                                "--slidecast-format html requires Markdown (.md) segments"
+                            )
+                        diag_counter = [0]
+
+                        def resolve_inline_svg(src: str) -> str:
+                            cleaned = src.lstrip("/")
+                            cand = (repo_root / cleaned).resolve()
+                            if not is_within_roots(cand, [repo_root, cache_dir]) or not cand.is_file():
+                                return ""
+                            diag_counter[0] += 1
+                            opt_dst = tmp_dir / f"s{idx:02d}-d{diag_counter[0]}.svg"
+                            optimize_svg_with_svgo(
+                                cand,
+                                opt_dst,
+                                id_prefix=f"s{idx:02d}-{slot[0]}-d{diag_counter[0]}",
+                            )
+                            return opt_dst.read_text(encoding="utf-8").strip()
+
+                        if entry.source_file == "Presentation.toml":
+                            html_frag = render_title_html_slide(
+                                title=cfg.title,
+                                subtitle=cfg.subtitle,
+                                author=cfg.author,
+                                date=cfg.date,
+                                theme_slot=slot,
+                                slide_index=idx,
+                                footer_text=cfg.footer,
+                                paginate=cfg.paginate,
+                            )
+                        elif entry.source_file.startswith("section:"):
+                            sec_title = slide_heading(entry)
+                            html_frag = render_section_html_slide(
+                                title=sec_title,
+                                theme_slot=slot,
+                                slide_index=idx,
+                                footer_text=cfg.footer,
+                                paginate=cfg.paginate,
+                            )
+                        else:
+                            html_frag = render_html_slide(
+                                entry.raw_source,
+                                theme_slot=slot,
+                                slide_index=idx,
+                                footer_text=cfg.footer,
+                                header_text=cfg.header,
+                                paginate=cfg.paginate,
+                                svg_resolver=resolve_inline_svg,
+                            )
+                        rel_html = f"slides/{slot}/{idx:02d}.html"
+                        dst_html = staging_dir / rel_html
+                        dst_html.parent.mkdir(parents=True, exist_ok=True)
+                        dst_html.write_text(html_frag, encoding="utf-8")
+                        rel_list.append(rel_html)
+                theme_files[slot] = rel_list
+                continue
 
             deck_typ = doc_cache / f"build-{slot}-{variant or 'default'}.typ"
             deck_typ.write_text(t_stitch.typst_source, encoding="utf-8")
@@ -1560,7 +1639,7 @@ def action_build(
             "lang": cfg.lang,
             "mode": "deck",
             "engine": "typst",
-            "slide_format": "svg",
+            "slide_format": sc_fmt,
             "aspect_ratio": cfg.aspect_ratio,
             "width": width,
             "height": height,
@@ -1581,7 +1660,7 @@ def action_build(
         )
         atomic_replace_dir(staging_dir, out_path)
         print(
-            f"[ok] Built SLIDECAST SVG ({len(slides_payload)} slide(s), "
+            f"[ok] Built SLIDECAST {sc_fmt.upper()} ({len(slides_payload)} slide(s), "
             f"{width}x{height}): {out_path.relative_to(repo_root)}"
         )
     finally:
@@ -1608,6 +1687,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--variant", default=None, help="Optional variant name")
     parser.add_argument("--segment", default=None, help="Optional single segment filename")
     parser.add_argument("--formats", default=None, help="Comma-separated formats override (slidecast)")
+    parser.add_argument("--slidecast-format", default="svg", choices=["svg", "html"], help="Slidecast payload format (svg or html)")
     parser.add_argument("--theme", default="default", choices=["default", "light", "dark", "all"], help="Theme selection")
     parser.add_argument("--force", action="store_true", help="Force rebuild even when inputs hash matches")
     parser.add_argument("--static-only", action="store_true", help="Skip Typst CLI execution")
@@ -1660,6 +1740,7 @@ def main(argv: list[str] | None = None) -> int:
                 formats_override=fmts,
                 force=args.force,
                 slidecast_dir=sc_dir,
+                slidecast_format=args.slidecast_format,
             )
     except (OSError, ValueError, RuntimeError, tomllib.TOMLDecodeError) as exc:
         print(f"[error] {exc}", file=sys.stderr)

@@ -210,9 +210,10 @@ def _load_bundle_manifest(bundle_dir: Path) -> dict[str, Any]:
             f"(expected {SOURCE_SCHEMA_VERSION})"
         )
     slide_format = str(data.get("slide_format") or "").strip().lower()
-    if slide_format not in {"svg", "webp"}:
+    if slide_format not in {"svg", "webp", "html"}:
         raise ValueError(
-            f"{manifest_path}: unsupported slide_format={slide_format!r} (expected 'svg' or 'webp')"
+            f"{manifest_path}: unsupported slide_format={slide_format!r} "
+            "(expected 'svg', 'html', or 'webp')"
         )
     mode = str(data.get("mode") or "deck").strip().lower()
     if mode not in {"deck", "deepdive"}:
@@ -395,6 +396,19 @@ def pack_slidecast(
                             "embedded raster data:image/ payload (pure vector SVG required)"
                         )
                     packed_slide[theme] = svg_text
+                elif base_format == "html":
+                    html_text = slide_file.read_text(encoding="utf-8")
+                    if "<script" in html_text.lower():
+                        raise ValueError(
+                            f"{bundle_dir.name}: HTML slide '{slide['id']}' ({theme}) contains "
+                            "forbidden <script> tag"
+                        )
+                    if EMBEDDED_RASTER_RE.search(html_text):
+                        raise ValueError(
+                            f"{bundle_dir.name}: HTML slide '{slide['id']}' ({theme}) contains "
+                            "embedded raster data:image/ payload"
+                        )
+                    packed_slide[theme] = html_text
                 else:
                     digest = sha256_file(slide_file)
                     ext = slide_file.suffix.lower() or ".webp"

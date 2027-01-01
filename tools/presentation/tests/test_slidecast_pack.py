@@ -57,7 +57,7 @@ def _make_bundle(
     for idx, sid in enumerate(slide_ids, start=1):
         files_map: dict[str, str] = {}
         for th in themes:
-            ext = "svg" if slide_format == "svg" else "webp"
+            ext = "svg" if slide_format == "svg" else ("html" if slide_format == "html" else "webp")
             rel = f"slides/{th}/{idx:02d}.{ext}"
             fpath = bundle_dir / rel
             fpath.parent.mkdir(parents=True, exist_ok=True)
@@ -66,6 +66,13 @@ def _make_bundle(
                     svg_override
                     if svg_override is not None
                     else f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><text>{lang}-{th}-{sid}</text></svg>'
+                )
+                fpath.write_text(content, encoding="utf-8")
+            elif slide_format == "html":
+                content = (
+                    svg_override
+                    if svg_override is not None
+                    else f'<section class="sc-slide sc-theme-{th}"><h2>{lang}-{th}-{sid}</h2></section>'
                 )
                 fpath.write_text(content, encoding="utf-8")
             else:
@@ -255,6 +262,31 @@ class TestSlidecastPackHappyPath(unittest.TestCase):
         )
         self.assertTrue((out.parent / data["langs"]["en"]["slides"][0]["light"]).is_file())
 
+    def test_pack_html_slide_format_inlines_fragments_and_generates_viewer(self) -> None:
+        b_ru = _make_bundle(
+            self.repo / "output/slidecasts/web-ru",
+            bundle_id="web-ru",
+            lang="ru",
+            slide_format="html",
+            title="Веб",
+        )
+        b_en = _make_bundle(
+            self.repo / "output/slidecasts/web-en",
+            bundle_id="web-en",
+            lang="en",
+            slide_format="html",
+            title="Web",
+        )
+        out = self.repo / "output/slidecasts/web.slidecast.json"
+        res = slidecast_pack.pack_slidecast([b_ru, b_en], out_path=out, pack_id="web")
+        self.assertEqual(res.slide_format, "html")
+        self.assertEqual(res.copied_assets, ())
+        assert res.viewer_path is not None and res.viewer_path.is_file()
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(data["slide_format"], "html")
+        self.assertIn("sc-slide", data["langs"]["ru"]["slides"][0]["light"])
+        self.assertIn("en-dark-intro.md#1", data["langs"]["en"]["slides"][1]["dark"])
+
 
 class TestSlidecastPackEdgeCases(unittest.TestCase):
     def setUp(self) -> None:
@@ -330,6 +362,31 @@ class TestSlidecastPackNegativeCases(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "embedded raster"):
             slidecast_pack.pack_slidecast([b], out_path=self.repo / "out/bad.slidecast.json", pack_id="bad")
+
+    def test_rejects_script_and_raster_in_html_slides(self) -> None:
+        b_script = _make_bundle(
+            self.repo / "b-html-xss",
+            bundle_id="badhtml",
+            lang="en",
+            slide_format="html",
+            svg_override='<section class="sc-slide"><script>alert(1)</script></section>',
+        )
+        with self.assertRaisesRegex(ValueError, "forbidden <script>"):
+            slidecast_pack.pack_slidecast(
+                [b_script], out_path=self.repo / "out/badhtml.slidecast.json", pack_id="badhtml"
+            )
+
+        b_raster = _make_bundle(
+            self.repo / "b-html-raster",
+            bundle_id="badhtml2",
+            lang="en",
+            slide_format="html",
+            svg_override='<section class="sc-slide"><img src="data:image/png;base64,AAA"/></section>',
+        )
+        with self.assertRaisesRegex(ValueError, "embedded raster"):
+            slidecast_pack.pack_slidecast(
+                [b_raster], out_path=self.repo / "out/badhtml2.slidecast.json", pack_id="badhtml2"
+            )
 
     def test_rejects_duplicate_language(self) -> None:
         b1 = _make_bundle(self.repo / "b1", bundle_id="d1", lang="en")

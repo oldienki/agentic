@@ -14,6 +14,7 @@ AGENTIC_ROOT = PRESENTATION_DIR.parent.parent
 DECK_STRUCTURE_PATH = PRESENTATION_DIR / "deck_structure.py"
 CLI_PATH = PRESENTATION_DIR / "presentation.py"
 MD_TO_TYPST_PATH = PRESENTATION_DIR / "engines" / "typst" / "md_to_typst.py"
+MD_TO_HTML_PATH = PRESENTATION_DIR / "engines" / "typst" / "md_to_html.py"
 TYPST_RUNNER_PATH = PRESENTATION_DIR / "engines" / "typst" / "runner.py"
 DEEPDIVE_COMMON_PATH = AGENTIC_ROOT / "tools" / "deepdive" / "common.py"
 
@@ -30,6 +31,7 @@ def load_module(name: str, path: Path):
 deck_structure = load_module("presentation_deck_structure_test", DECK_STRUCTURE_PATH)
 cli = load_module("presentation_cli_typst_test", CLI_PATH)
 md_to_typst = load_module("typst_md_to_typst_test", MD_TO_TYPST_PATH)
+md_to_html = load_module("typst_md_to_html_test", MD_TO_HTML_PATH)
 typst_runner = load_module("typst_runner_test", TYPST_RUNNER_PATH)
 deepdive_common = load_module("deepdive_common_typst_test", DEEPDIVE_COMMON_PATH)
 
@@ -154,6 +156,64 @@ class TestMarkdownToTypstTranslator(unittest.TestCase):
         self.assertIn("```bash\necho hello\n```", typ)
         self.assertIn('#callout(kind: "warn")[', typ)
         self.assertIn('#callout(kind: "ok")[', typ)
+
+
+class TestMarkdownToHtmlTranslator(unittest.TestCase):
+    def test_renders_all_constructs_and_inlines_svg(self) -> None:
+        md = (
+            "<!-- _class: compact -->\n"
+            '<span class="badge">Step 1 / 2</span>\n\n'
+            "# Overview <A&B>\n\n"
+            "![Flow](/assets/flow.svg)\n\n"
+            "- Item **bold (`code`)** and `code` and [safe](https://example.com)\n"
+            "- Unsafe [bad](javascript:alert(1))\n\n"
+            "| K | V |\n| :--- | :--- |\n| a | `b` |\n\n"
+            '<div class="two-cols">\n<div>\n\n'
+            "```bash\necho '<hi>'\n```\n\n"
+            "</div>\n<div>\n\n"
+            '<div class="callout warn"><strong>Warn:</strong> Check</div>\n\n'
+            '<div class="callout ok"><strong>OK:</strong> Done</div>\n\n'
+            "</div>\n</div>\n"
+        )
+        html_out = md_to_html.render_html_slide(
+            md,
+            theme_slot="dark",
+            slide_index=3,
+            footer_text="Demo Deck",
+            svg_resolver=lambda src: f'<svg data-src="{src}" viewBox="0 0 100 50"><rect/></svg>',
+        )
+        self.assertIn('class="sc-slide sc-theme-dark sc-compact"', html_out)
+        self.assertIn('<span class="sc-badge">Step 1 / 2</span>', html_out)
+        self.assertIn("<h1>Overview &lt;A&amp;B&gt;</h1>", html_out)
+        self.assertIn('<div class="sc-diagram" role="img" aria-label="Flow"><svg data-src="/assets/flow.svg"', html_out)
+        self.assertIn("<strong>bold (<code>code</code>)</strong>", html_out)
+        self.assertIn('<a href="https://example.com"', html_out)
+        self.assertNotIn("javascript:", html_out)
+        self.assertIn("Unsafe bad", html_out)
+        self.assertIn("<code>b</code>", html_out)
+        self.assertIn("echo &#x27;&lt;hi&gt;&#x27;", html_out)
+        self.assertIn('sc-callout-warn', html_out)
+        self.assertIn('sc-callout-ok', html_out)
+        self.assertIn('<span class="sc-page">3</span>', html_out)
+
+    def test_title_and_section_html_slides(self) -> None:
+        title_html = md_to_html.render_title_html_slide(
+            title="Agentic",
+            subtitle="Repeatable Engineering",
+            author="Team",
+            date="2027-01",
+            theme_slot="light",
+            slide_index=1,
+        )
+        self.assertIn('sc-theme-light sc-lead', title_html)
+        self.assertIn("Agentic", title_html)
+        self.assertIn("Team  •  2027-01", title_html)
+        sec_html = md_to_html.render_section_html_slide(
+            title="Part 2",
+            theme_slot="dark",
+            slide_index=5,
+        )
+        self.assertIn("sc-section-box", sec_html)
 
 
 class TestTypstRunnerSlidecastAndInvariants(unittest.TestCase):

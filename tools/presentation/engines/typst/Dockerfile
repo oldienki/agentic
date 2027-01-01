@@ -53,6 +53,7 @@ RUN npm init -y >/dev/null 2>&1 \
 
 COPY deck_structure.py /opt/presentation-typst/deck_structure.py
 COPY engines/typst/md_to_typst.py /opt/presentation-typst/md_to_typst.py
+COPY engines/typst/md_to_html.py /opt/presentation-typst/md_to_html.py
 COPY engines/typst/themes/ /opt/presentation-typst/themes/
 COPY engines/typst/runner.py /opt/presentation-typst/runner.py
 RUN chmod +x /opt/presentation-typst/runner.py

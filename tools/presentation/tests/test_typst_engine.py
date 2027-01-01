@@ -10,9 +10,12 @@ import unittest
 from pathlib import Path
 
 PRESENTATION_DIR = Path(__file__).resolve().parent.parent
+AGENTIC_ROOT = PRESENTATION_DIR.parent.parent
 DECK_STRUCTURE_PATH = PRESENTATION_DIR / "deck_structure.py"
 CLI_PATH = PRESENTATION_DIR / "presentation.py"
 MD_TO_TYPST_PATH = PRESENTATION_DIR / "engines" / "typst" / "md_to_typst.py"
+TYPST_RUNNER_PATH = PRESENTATION_DIR / "engines" / "typst" / "runner.py"
+DEEPDIVE_COMMON_PATH = AGENTIC_ROOT / "tools" / "deepdive" / "common.py"
 
 
 def load_module(name: str, path: Path):
@@ -27,6 +30,8 @@ def load_module(name: str, path: Path):
 deck_structure = load_module("presentation_deck_structure_test", DECK_STRUCTURE_PATH)
 cli = load_module("presentation_cli_typst_test", CLI_PATH)
 md_to_typst = load_module("typst_md_to_typst_test", MD_TO_TYPST_PATH)
+typst_runner = load_module("typst_runner_test", TYPST_RUNNER_PATH)
+deepdive_common = load_module("deepdive_common_typst_test", DEEPDIVE_COMMON_PATH)
 
 
 class TestTypstDeckStructureAndParity(unittest.TestCase):
@@ -133,6 +138,274 @@ class TestMarkdownToTypstTranslator(unittest.TestCase):
         self.assertIn("\\@user", typ)
         self.assertIn("\\[idx\\]", typ)
         self.assertIn("````md\n```inner```\n````", typ)
+
+
+class TestTypstRunnerSlidecastAndInvariants(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name)
+        self.src = self.repo / "docs" / "presentations" / "src" / "vec-demo"
+        self.cache = self.repo / ".cache" / "presentation"
+        self.sc_dir = self.repo / "output" / "slidecasts"
+        (self.src / "assets").mkdir(parents=True)
+        (self.src / "assets" / "logo.svg").write_text(
+            '<svg viewBox="0 0 100 50"><rect width="100" height="50"/></svg>',
+            encoding="utf-8",
+        )
+        (self.src / "assets" / "photo.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+
+        themes_dir = self.repo / "docs" / "presentations" / "themes"
+        themes_dir.mkdir(parents=True)
+        self.custom_dark = themes_dir / "custom-dark.typ"
+        self.custom_dark.write_text(
+            (PRESENTATION_DIR / "engines" / "typst" / "themes" / "technical-dark.typ").read_text(
+                encoding="utf-8"
+            ),
+            encoding="utf-8",
+        )
+
+        (self.src / "Presentation.toml").write_text(
+            '[presentation]\n'
+            'title = "Vector Demo"\n'
+            'subtitle = "Pure SVG"\n'
+            'author = "Team"\n'
+            'date = "2027-01"\n'
+            'lang = "ru"\n'
+            'master = "vec-demo-en"\n'
+            'engine = "typst"\n'
+            'theme = "clean-light"\n'
+            'aspect_ratio = "16:9"\n'
+            'formats = ["slidecast"]\n'
+            'title_slide = true\n'
+            'section_slides = false\n\n'
+            '[themes]\n'
+            'light = "clean-light"\n'
+            'dark = "custom-dark"\n\n'
+            '[[segments]]\n'
+            'file = "intro.md"\n'
+            'title = "Intro"\n\n'
+            '[[segments]]\n'
+            'file = "native.typ"\n'
+            'title = "Native"\n\n'
+            '[variants.short]\n'
+            'segments = ["intro.md"]\n',
+            encoding="utf-8",
+        )
+        (self.src / "intro.md").write_text(
+            "# Overview\n\n![Logo](assets/logo.svg)\n\n<!-- Intro speaker note. -->\n",
+            encoding="utf-8",
+        )
+        (self.src / "native.typ").write_text(
+            '= Native Slide\n#image("assets/logo.svg")\n// note: Native Typst note.\n',
+            encoding="utf-8",
+        )
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_overflow_detection_via_typst_query_and_custom_dark_mermaid(self) -> None:
+        from unittest import mock
+
+        cfg = typst_runner.parse_manifest(self.src / "Presentation.toml")
+        variants = typst_runner.resolve_theme_variants(cfg, self.repo, "default")
+        self.assertEqual([v[0] for v in variants], ["light", "dark"])
+        self.assertTrue(variants[1][3])
+        dark_m = typst_runner.build_mermaid_config(cfg, "custom-dark", is_dark=True)
+        self.assertEqual(dark_m["themeVariables"]["primaryTextColor"], "#e5ebf5")
+
+        # Clean 3 slides -> 3 pages -> 0 errors
+        ok_markers = [
+            {"id": "title", "page": 1},
+            {"id": "intro.md#1", "page": 2},
+            {"id": "native.typ#1", "page": 3},
+            {"id": "__end__", "page": 3},
+        ]
+        with mock.patch.object(typst_runner, "run_typst_overflow_query", return_value=ok_markers):
+            rc_ok = typst_runner.action_check(
+                cfg, self.repo, self.cache, variant=None, only_segment=None, static_only=False, strict=False
+            )
+        self.assertEqual(rc_ok, 0)
+
+        # Slide 2 spills onto page 3 -> overflow error
+        bad_markers = [
+            {"id": "title", "page": 1},
+            {"id": "intro.md#1", "page": 2},
+            {"id": "native.typ#1", "page": 4},
+            {"id": "__end__", "page": 4},
+        ]
+        with mock.patch.object(typst_runner, "run_typst_overflow_query", return_value=bad_markers):
+            rc_bad = typst_runner.action_check(
+                cfg, self.repo, self.cache, variant=None, only_segment=None, static_only=False, strict=False
+            )
+        self.assertEqual(rc_bad, 1)
+
+    def test_slidecast_svg_build_cross_loads_in_deepdive_and_handles_caching(self) -> None:
+        import json
+        from unittest import mock
+
+        cfg = typst_runner.parse_manifest(self.src / "Presentation.toml")
+        compile_calls: list[str] = []
+        svgo_prefixes: list[str] = []
+
+        def fake_compile(deck_typ: Path, *, repo_root: Path, output_template: Path, fmt: str, ppi: int | None = None) -> None:
+            compile_calls.append(fmt)
+            src = deck_typ.read_text(encoding="utf-8")
+            n = 3 if "Native Slide" in src else 2
+            for i in range(1, n + 1):
+                if fmt == "svg":
+                    (output_template.parent / f"slide-{i}.svg").write_text(
+                        f'<svg viewBox="0 0 960.0 540.0"><defs><path id="g0" d="M0 0L{i} {i}"/></defs></svg>',
+                        encoding="utf-8",
+                    )
+                elif fmt == "png":
+                    (output_template.parent / f"slide.{i}.png").write_bytes(b"PNG" + str(i).encode())
+
+        def fake_svgo(src_svg: Path, dst_svg: Path, *, id_prefix: str) -> None:
+            svgo_prefixes.append(id_prefix)
+            dst_svg.parent.mkdir(parents=True, exist_ok=True)
+            txt = src_svg.read_text(encoding="utf-8").replace('id="g0"', f'id="{id_prefix}-g0"')
+            dst_svg.write_text(txt, encoding="utf-8")
+
+        with (
+            mock.patch.object(typst_runner, "run_typst_compile", side_effect=fake_compile),
+            mock.patch.object(typst_runner, "optimize_svg_with_svgo", side_effect=fake_svgo),
+        ):
+            rc = typst_runner.action_build(
+                cfg, self.repo, self.cache, variant=None, formats_override=None, force=False, slidecast_dir=self.sc_dir
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(compile_calls, ["svg", "svg"])
+            self.assertEqual(svgo_prefixes, ["s01", "s02", "s03", "s01", "s02", "s03"])
+
+            bundle = self.sc_dir / "vec-demo"
+            sc = json.loads((bundle / "slidecast.json").read_text(encoding="utf-8"))
+            self.assertEqual(sc["schema_version"], 1)
+            self.assertEqual(sc["engine"], "typst")
+            self.assertEqual(sc["slide_format"], "svg")
+            self.assertEqual(sc["width"], 960)
+            self.assertEqual(sc["height"], 540)
+            self.assertEqual([s["id"] for s in sc["slides"]], ["title", "intro.md#1", "native.typ#1"])
+            self.assertEqual(sc["slides"][1]["notes"], "Intro speaker note.")
+            self.assertEqual(sc["slides"][2]["notes"], "Native Typst note.")
+            self.assertIn('id="s01-g0"', (bundle / "slides" / "light" / "01.svg").read_text(encoding="utf-8"))
+
+            # Cross-tool verification: deepdive/common.py loads Typst SVG slidecast cleanly!
+            loaded = deepdive_common.load_slidecast_manifest(self.repo, "vec-demo")
+            self.assertIsNotNone(loaded)
+            assert loaded is not None
+            self.assertEqual(loaded[1]["slide_format"], "svg")
+
+            # Repeat build skips as up-to-date
+            compile_calls.clear()
+            self.assertEqual(
+                typst_runner.action_build(
+                    cfg, self.repo, self.cache, variant=None, formats_override=None, force=False, slidecast_dir=self.sc_dir
+                ),
+                0,
+            )
+            self.assertEqual(compile_calls, [])
+
+            # Dark theme edit triggers rebuild
+            self.custom_dark.write_text(self.custom_dark.read_text(encoding="utf-8") + "\n// tweak\n", encoding="utf-8")
+            self.assertEqual(
+                typst_runner.action_build(
+                    cfg, self.repo, self.cache, variant=None, formats_override=None, force=False, slidecast_dir=self.sc_dir
+                ),
+                0,
+            )
+            self.assertEqual(compile_calls, ["svg", "svg"])
+
+            # Preview --theme all renders light+dark and syncs canonical slides/
+            self.assertEqual(
+                typst_runner.action_preview(
+                    cfg, self.repo, self.cache, variant=None, only_segment=None, theme_selector="all"
+                ),
+                0,
+            )
+            doc_cache = self.cache / "vec-demo"
+            self.assertTrue((doc_cache / "slides-light" / "manifest.json").is_file())
+            self.assertTrue((doc_cache / "slides-dark" / "manifest.json").is_file())
+            self.assertTrue((doc_cache / "slides" / "manifest.json").is_file())
+
+    def test_numeric_page_sort_and_decimal_viewbox(self) -> None:
+        paths = [Path("slide-10.svg"), Path("slide-2.svg"), Path("slide-1.svg")]
+        self.assertEqual([p.name for p in typst_runner.sort_by_page_num(paths)], ["slide-1.svg", "slide-2.svg", "slide-10.svg"])
+        self.assertEqual(typst_runner.svg_dimensions('<svg viewBox="0 0 960.4 540.0"></svg>'), (960, 540))
+        with self.assertRaises(ValueError):
+            typst_runner.svg_dimensions("<svg></svg>")
+
+    def test_negative_rasters_formats_base64_and_timeouts(self) -> None:
+        import subprocess
+        from unittest import mock
+
+        # Unsupported format pdf/html/pptx rejected at manifest parse
+        bad_mf = self.repo / "bad.toml"
+        bad_mf.write_text(
+            '[presentation]\ntitle = "Bad"\nengine = "typst"\nformats = ["pdf"]\n[[segments]]\nfile = "a.md"\n',
+            encoding="utf-8",
+        )
+        with self.assertRaises(ValueError):
+            typst_runner.parse_manifest(bad_mf)
+
+        # watch action rejected cleanly
+        self.assertEqual(typst_runner.main(["--manifest", str(self.src / "Presentation.toml"), "--action", "watch"]), 1)
+
+        # Raster image in .md rejected
+        (self.src / "intro.md").write_text("# Raster\n\n![Photo](assets/photo.png)\n", encoding="utf-8")
+        cfg = typst_runner.parse_manifest(self.src / "Presentation.toml")
+        self.assertEqual(
+            typst_runner.action_check(
+                cfg, self.repo, self.cache, variant=None, only_segment=None, static_only=True, strict=False
+            ),
+            1,
+        )
+
+        # Raster image in native .typ rejected
+        (self.src / "intro.md").write_text("# Clean\n", encoding="utf-8")
+        (self.src / "native.typ").write_text('= Bad\n#image("assets/photo.png")\n', encoding="utf-8")
+        self.assertEqual(
+            typst_runner.action_check(
+                cfg, self.repo, self.cache, variant=None, only_segment=None, static_only=True, strict=False
+            ),
+            1,
+        )
+        (self.src / "native.typ").write_text('= Good\n#image("assets/logo.svg")\n', encoding="utf-8")
+
+        # Embedded data:image/ in SVGO output raises RuntimeError
+        raw_svg = self.repo / "in.svg"
+        dst_svg = self.repo / "out.svg"
+        raw_svg.write_text('<svg viewBox="0 0 10 10"><image href="data:image/png;base64,AAA"/></svg>', encoding="utf-8")
+
+        def fake_svgo_run(cmd: list[str], **_kwargs):
+            Path(cmd[-1]).write_text(raw_svg.read_text(encoding="utf-8"), encoding="utf-8")
+            return mock.Mock(returncode=0, stderr="", stdout="")
+
+        with (
+            mock.patch.object(typst_runner.shutil, "which", return_value="/usr/bin/svgo"),
+            mock.patch.object(typst_runner.subprocess, "run", side_effect=fake_svgo_run),
+        ):
+            with self.assertRaises(RuntimeError) as ctx:
+                typst_runner.optimize_svg_with_svgo(raw_svg, dst_svg, id_prefix="s01")
+        self.assertIn("data:image/", str(ctx.exception))
+
+        # svgo timeout raises clear RuntimeError
+        with (
+            mock.patch.object(typst_runner.shutil, "which", return_value="/usr/bin/svgo"),
+            mock.patch.object(
+                typst_runner.subprocess,
+                "run",
+                side_effect=subprocess.TimeoutExpired(["svgo"], typst_runner.SVGO_TIMEOUT_SECS),
+            ),
+        ):
+            with self.assertRaises(RuntimeError) as ctx2:
+                typst_runner.optimize_svg_with_svgo(raw_svg, dst_svg, id_prefix="s01")
+        self.assertIn("timed out", str(ctx2.exception))
+
+        # Path traversal in --slidecast-dir rejected
+        with self.assertRaises(ValueError):
+            typst_runner.action_build(
+                cfg, self.repo, self.cache, variant=None, formats_override=["slidecast"], force=True, slidecast_dir=Path("/tmp")
+            )
 
 
 if __name__ == "__main__":

@@ -31,12 +31,15 @@
     header: if header_text != "" {
       align(left, text(size: 11pt, fill: theme_palette.fg_muted, header_text))
     } else { none },
-    footer: grid(
-      columns: (1fr, auto),
-      align(left, text(size: 11pt, fill: theme_palette.fg_muted, footer_text)),
-      if paginate {
-        context align(right, text(size: 11pt, fill: theme_palette.fg_muted, str(here().page())))
-      } else { none },
+    footer: pad(
+      bottom: 8pt,
+      grid(
+        columns: (1fr, auto),
+        align(left, text(size: 11pt, fill: theme_palette.fg_muted, footer_text)),
+        if paginate {
+          context align(right, text(size: 11pt, fill: theme_palette.fg_muted, str(here().page())))
+        } else { none },
+      ),
     ),
   )
   set text(
@@ -84,8 +87,9 @@
   show raw.where(block: false): it => {
     box(
       fill: theme_palette.bg_code,
-      inset: (x: 4pt, y: 2pt),
-      outset: (y: 1pt),
+      inset: (x: 4pt, y: 0pt),
+      outset: (y: 2.5pt),
+      baseline: 0.26em,
       radius: 3pt,
       text(font: ("JetBrains Mono", "DejaVu Sans Mono"), size: 0.88em, weight: 500, fill: theme_palette.fg, it),
     )

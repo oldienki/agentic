@@ -1,6 +1,7 @@
 ghidra_image := env_var_or_default("GHIDRA_MCP_IMAGE", "ghcr.io/oldienki/ghidra-mcp:latest")
 ghidra_port := env_var_or_default("GHIDRA_MCP_PORT", "8000")
-presentation_marp_image := env_var_or_default("PRESENTATION_MARP_IMAGE", "ghcr.io/oldienki/presentation-marp:latest")
+presentation_image_prefix := env_var_or_default("PRESENTATION_IMAGE_PREFIX", "ghcr.io/oldienki/presentation")
+presentation_marp_image := env_var_or_default("PRESENTATION_MARP_IMAGE", presentation_image_prefix + "-marp:latest")
 deepdive_image_prefix := env_var_or_default("DEEPDIVE_IMAGE_PREFIX", "ghcr.io/oldienki/deepdive")
 docker_push := env_var_or_default("DOCKER_PUSH_CMD", "docker push")
 
@@ -24,14 +25,21 @@ connect-ghidra workspace="..":
         --workspace {{workspace}} \
         --link-skills
 
-# Rebuild a presentation engine Docker image (default: marp)
+# Rebuild a presentation engine Docker image (marp, typst, or all)
 build-presentation-image engine="marp":
     python3 tools/presentation/presentation.py build-image --engine {{engine}}
 
-# Build and publish the Marp presentation Docker image to ghcr.io
-publish-presentation-image:
-    python3 tools/presentation/presentation.py build-image --engine marp --image {{presentation_marp_image}}
-    {{docker_push}} {{presentation_marp_image}}
+# Build and publish a presentation engine Docker image to ghcr.io (marp or typst)
+publish-presentation-image engine="marp":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ "{{engine}}" = "marp" ]; then
+        img="{{presentation_marp_image}}"
+    else
+        img="{{presentation_image_prefix}}-{{engine}}:latest"
+    fi
+    python3 tools/presentation/presentation.py build-image --engine {{engine}} --image "$img"
+    {{docker_push}} "$img"
 
 # Idempotently bootstrap a host repository (AGENTS.md symlink, skills, project/ check)
 bootstrap workspace=".." client="auto" *args="":

@@ -408,5 +408,56 @@ class TestTypstRunnerSlidecastAndInvariants(unittest.TestCase):
             )
 
 
+class TestTypstHostCLIIntegration(unittest.TestCase):
+    def test_discover_init_static_check_build_image_and_guards(self) -> None:
+        from unittest import mock
+
+        engines = cli.discover_engines()
+        self.assertIn("marp", engines)
+        self.assertIn("typst", engines)
+        self.assertTrue((engines["typst"].dockerfile_dir / "Dockerfile").is_file())
+
+        captured: list[list[str]] = []
+
+        def fake_run(cmd: list[str], **_kwargs):
+            captured.append(cmd)
+            return mock.Mock(returncode=0)
+
+        with (
+            mock.patch.object(cli, "ensure_docker"),
+            mock.patch.object(cli.subprocess, "run", side_effect=fake_run),
+        ):
+            self.assertEqual(cli.main(["build-image", "--engine", "typst"]), 0)
+        self.assertEqual(len(captured), 1)
+        self.assertIn("engines/typst/Dockerfile", captured[0][5])
+        self.assertEqual(Path(captured[0][-1]).resolve(), cli.SCRIPT_DIR.resolve())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # init --engine typst defaults to slidecast and passes --static-only check on host
+            self.assertEqual(
+                cli.main(["init", "my-vec", "--project-root", tmp, "--engine", "typst", "--title", "My Vec"]),
+                0,
+            )
+            mf_text = (Path(tmp) / "docs" / "presentations" / "src" / "my-vec" / "Presentation.toml").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn('formats = ["slidecast"]', mf_text)
+            self.assertIn("[themes]", mf_text)
+            self.assertIn("[engine.typst]", mf_text)
+
+            self.assertEqual(
+                cli.main(["check", "my-vec", "--project-root", tmp, "--static-only"]),
+                0,
+            )
+
+            # Negative: pdf format rejected at init for typst
+            with self.assertRaises(SystemExit):
+                cli.main(["init", "bad-vec", "--project-root", tmp, "--engine", "typst", "--formats", "pdf"])
+
+            # Negative: watch rejected for typst
+            with self.assertRaises(SystemExit):
+                cli.main(["watch", "my-vec", "--project-root", tmp])
+
+
 if __name__ == "__main__":
     unittest.main()

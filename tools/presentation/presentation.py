@@ -16,11 +16,15 @@ from pathlib import Path
 from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+import deck_structure  # pylint: disable=wrong-import-position
+
 AGENTIC_ROOT = SCRIPT_DIR.parent.parent
 ENGINES_DIR = SCRIPT_DIR / "engines"
 DEFAULT_PRESENTATIONS_REL = Path("docs/presentations")
 DEFAULT_CACHE_REL = Path(".cache/presentation")
-SUPPORTED_FORMATS = {"pdf", "html", "pptx"}
+SUPPORTED_FORMATS = {"pdf", "html", "pptx", "slidecast"}
 DEFAULT_DOCKER_TIMEOUT = 600
 TIMEOUT_ENV_VAR = "PRESENTATION_DOCKER_TIMEOUT"
 
@@ -388,6 +392,8 @@ def cmd_check(args: argparse.Namespace) -> int:
             cmd.extend(["--variant", args.variant])
         if args.segment:
             cmd.extend(["--segment", args.segment])
+        if args.theme and args.theme != "default":
+            cmd.extend(["--theme", args.theme])
         if args.strict:
             cmd.append("--strict")
         return subprocess.run(cmd).returncode
@@ -397,6 +403,8 @@ def cmd_check(args: argparse.Namespace) -> int:
         runner_args.extend(["--variant", args.variant])
     if args.segment:
         runner_args.extend(["--segment", args.segment])
+    if args.theme and args.theme != "default":
+        runner_args.extend(["--theme", args.theme])
     if args.static_only:
         runner_args.append("--static-only")
     if args.strict:
@@ -422,6 +430,8 @@ def cmd_preview(args: argparse.Namespace) -> int:
         runner_args.extend(["--variant", args.variant])
     if args.segment:
         runner_args.extend(["--segment", args.segment])
+    if args.theme and args.theme != "default":
+        runner_args.extend(["--theme", args.theme])
 
     return run_engine_container(
         engine,
@@ -431,6 +441,36 @@ def cmd_preview(args: argparse.Namespace) -> int:
         image_override=args.image,
         timeout=resolve_docker_timeout(args.timeout),
     )
+
+
+def cmd_check_parity(args: argparse.Namespace) -> int:
+    project_root = resolve_project_root(args.project_root)
+    master_manifest = resolve_manifest(project_root, args.master)
+    localized_manifests = [resolve_manifest(project_root, loc) for loc in args.localized]
+
+    try:
+        errors, warnings = deck_structure.check_deck_parity(
+            master_manifest,
+            localized_manifests,
+            variant=args.variant,
+        )
+    except (OSError, ValueError, tomllib.TOMLDecodeError) as exc:
+        print(f"[error] {exc}", file=sys.stderr)
+        return 1
+
+    print(
+        f"[check-parity] master={master_manifest.parent.name}, "
+        f"localized={len(localized_manifests)}, "
+        f"{len(errors)} error(s), {len(warnings)} warning(s)"
+    )
+    for w in warnings:
+        print(f"  [warn] {w}")
+    for e in errors:
+        print(f"  [error] {e}")
+
+    if errors or (args.strict and warnings):
+        return 1
+    return 0
 
 
 def cmd_build(args: argparse.Namespace) -> int:
@@ -539,7 +579,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--lang", default="en", help="Document language code (default: en)")
     p_init.add_argument("--engine", default="marp", help="Rendering engine (default: marp)")
     p_init.add_argument("--theme", default="clean-light", help="Theme name (clean-light, technical-dark, or .css)")
-    p_init.add_argument("--formats", default="pdf,html", help="Comma-separated output formats (default: pdf,html)")
+    p_init.add_argument("--formats", default="pdf,html", help="Comma-separated output formats (pdf,html,pptx,slidecast; default: pdf,html)")
     p_init.add_argument("--force", action="store_true", help="Overwrite existing directory")
     p_init.set_defaults(func=cmd_init)
 
@@ -552,17 +592,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_check.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
     p_check.add_argument("--variant", default=None, help="Optional variant defined in Presentation.toml")
     p_check.add_argument("--segment", default=None, help="Check only a single segment file")
+    p_check.add_argument("--theme", default="default", choices=["default", "light", "dark", "all"], help="Theme selection (default: single theme, or all when slidecast is enabled)")
     p_check.add_argument("--static-only", action="store_true", help="Run host-only static lint without Docker")
     p_check.add_argument("--strict", action="store_true", help="Treat warnings as errors")
     p_check.add_argument("--image", default=None, help="Override engine Docker image")
     p_check.add_argument("--timeout", type=int, default=None, help="Docker timeout in seconds (0 disables)")
     p_check.set_defaults(func=cmd_check)
 
+    p_parity = sub.add_parser("check-parity", help="Verify 1:1 structural parity across localized decks (host-only, no Docker)")
+    p_parity.add_argument("master", help="Master presentation name or path")
+    p_parity.add_argument("localized", nargs="+", help="One or more localized presentation names or paths")
+    p_parity.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
+    p_parity.add_argument("--variant", default=None, help="Optional variant defined in Presentation.toml")
+    p_parity.add_argument("--strict", action="store_true", help="Treat missing master metadata or matching lang as errors")
+    p_parity.set_defaults(func=cmd_check_parity)
+
     p_prev = sub.add_parser("preview", help="Render slides to PNG images in .cache/presentation/ for visual review")
     p_prev.add_argument("doc_name", help="Presentation name or path")
     p_prev.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
     p_prev.add_argument("--variant", default=None, help="Optional variant defined in Presentation.toml")
     p_prev.add_argument("--segment", default=None, help="Render only a single segment file (fast iteration)")
+    p_prev.add_argument("--theme", default="default", choices=["default", "light", "dark", "all"], help="Theme selection (default: single theme, or all when slidecast is enabled)")
     p_prev.add_argument("--image", default=None, help="Override engine Docker image")
     p_prev.add_argument("--timeout", type=int, default=None, help="Docker timeout in seconds (0 disables)")
     p_prev.set_defaults(func=cmd_preview)
@@ -572,7 +622,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_build.add_argument("--all", action="store_true", help="Build all presentations under docs/presentations/src/")
     p_build.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
     p_build.add_argument("--variant", default=None, help="Optional variant defined in Presentation.toml")
-    p_build.add_argument("--formats", default=None, help="Override comma-separated formats (pdf,html,pptx)")
+    p_build.add_argument("--formats", default=None, help="Override comma-separated formats (pdf,html,pptx,slidecast)")
     p_build.add_argument("--force", action="store_true", help="Rebuild even if input hash is unchanged")
     p_build.add_argument("--image", default=None, help="Override engine Docker image")
     p_build.add_argument("--timeout", type=int, default=None, help="Docker timeout in seconds (0 disables)")

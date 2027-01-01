@@ -314,5 +314,187 @@ class TestHostCLI(unittest.TestCase):
             self.assertIn("timed out after 10s", err.getvalue())
 
 
+class TestDualThemesNotesAndParity(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name)
+        self.src = self.repo / "docs" / "presentations" / "src" / "deck-ru"
+        self.cache = self.repo / ".cache" / "presentation"
+        self.src.mkdir(parents=True)
+        themes_dir = self.repo / "docs" / "presentations" / "themes"
+        themes_dir.mkdir(parents=True)
+        (themes_dir / "custom-dark.css").write_text(
+            "/* @theme custom-dark */\nsection { background: #111; color: #eee; }\n",
+            encoding="utf-8",
+        )
+        (self.src / "Presentation.toml").write_text(
+            '[presentation]\n'
+            'title = "Демо"\n'
+            'lang = "ru"\n'
+            'engine = "marp"\n'
+            'theme = "clean-light"\n'
+            'formats = ["pdf", "slidecast"]\n'
+            'title_slide = true\n'
+            'section_slides = false\n\n'
+            '[themes]\n'
+            'light = "clean-light"\n'
+            'dark = "custom-dark"\n\n'
+            '[[segments]]\n'
+            'file = "intro.md"\n'
+            'title = "Введение"\n\n'
+            '[[segments]]\n'
+            'file = "flow.md"\n'
+            'title = "Поток"\n',
+            encoding="utf-8",
+        )
+        (self.src / "intro.md").write_text("# Введение\n\n- Пункт\n", encoding="utf-8")
+        (self.src / "flow.md").write_text("# Шаг 1\n\n---\n\n# Шаг 2\n", encoding="utf-8")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_dual_themes_and_custom_dark_mermaid_palette(self) -> None:
+        cfg = runner.parse_manifest(self.src / "Presentation.toml")
+        self.assertEqual(cfg.themes["light"], "clean-light")
+        self.assertEqual(cfg.themes["dark"], "custom-dark")
+
+        # default auto-selects all when slidecast is in formats
+        variants = runner.resolve_theme_variants(cfg, self.repo, "default")
+        self.assertEqual([v[0] for v in variants], ["light", "dark"])
+        self.assertEqual(variants[1][1], "custom-dark")
+        self.assertTrue(variants[1][3])
+
+        dark_mermaid = runner.build_mermaid_config(cfg, "custom-dark", is_dark=True)
+        light_mermaid = runner.build_mermaid_config(cfg, "clean-light", is_dark=False)
+        self.assertEqual(dark_mermaid["themeVariables"]["primaryTextColor"], "#e5ebf5")
+        self.assertEqual(light_mermaid["themeVariables"]["primaryTextColor"], "#18202c")
+
+        # Path traversal in custom dark theme CSS must fail
+        cfg_bad = runner.parse_manifest(self.src / "Presentation.toml")
+        cfg_bad.themes["dark"] = "/etc/hosts"
+        with self.assertRaises(ValueError):
+            runner.resolve_theme_variants(cfg_bad, self.repo, "dark")
+
+    def test_speaker_notes_extraction_and_slide_ids(self) -> None:
+        md = (
+            "<!-- _class: compact -->\n"
+            "<!-- paginate: false -->\n"
+            "# Slide\n\n"
+            "```html\n"
+            "<!-- comment inside fenced code must be ignored -->\n"
+            "```\n\n"
+            "<!-- mermaid-dry-run -->\n"
+            "<!-- First real speaker note.\n"
+            "Second line of note. -->\n\n"
+            "<!-- Another note. -->\n"
+        )
+        notes = runner.extract_speaker_notes(md)
+        self.assertIn("First real speaker note.", notes)
+        self.assertIn("Another note.", notes)
+        self.assertNotIn("_class", notes)
+        self.assertNotIn("paginate", notes)
+        self.assertNotIn("fenced code", notes)
+        self.assertNotIn("mermaid-dry-run", notes)
+
+        self.assertEqual(runner.extract_speaker_notes("# Plain slide\n\n- bullet\n"), "")
+        self.assertEqual(runner.slide_id_for_parts("Presentation.toml", 0), "title")
+        self.assertEqual(runner.slide_id_for_parts("section:intro.md", 0), "section:intro.md")
+        self.assertEqual(runner.slide_id_for_parts("intro.md", 2), "intro.md#2")
+
+    def test_check_static_only_forwards_theme_and_preview_syncs_canonical_slides(self) -> None:
+        from unittest import mock
+
+        rc = cli.main(
+            ["check", "deck-ru", "--project-root", str(self.repo), "--static-only", "--theme", "all"]
+        )
+        self.assertEqual(rc, 0)
+
+        cfg = runner.parse_manifest(self.src / "Presentation.toml")
+
+        def fake_run_marp(deck_md: Path, *, output: Path, fmt: str, theme_css: Path | None, allow_html: bool) -> None:
+            self.assertEqual(fmt, "png")
+            tag = b"DARK" if (theme_css and "custom-dark" in theme_css.name) else b"LIGHT"
+            for i in range(1, 5):
+                (output.parent / f"slide.{i:03d}.png").write_bytes(tag)
+
+        with mock.patch.object(runner, "run_marp", side_effect=fake_run_marp):
+            rc_prev = runner.action_preview(
+                cfg, self.repo, self.cache, variant=None, only_segment=None, theme_selector="all"
+            )
+        self.assertEqual(rc_prev, 0)
+        doc_cache = self.cache / "deck-ru"
+        self.assertTrue((doc_cache / "slides-light" / "manifest.json").is_file())
+        self.assertTrue((doc_cache / "slides-dark" / "manifest.json").is_file())
+        # Primary theme is clean-light -> canonical slides/ must exist and match light
+        self.assertTrue((doc_cache / "slides" / "manifest.json").is_file())
+        self.assertEqual((doc_cache / "slides" / "slide.001.png").read_bytes(), b"LIGHT")
+
+    def test_check_parity_happy_edge_and_negative_cases(self) -> None:
+        loc_en = self.repo / "docs" / "presentations" / "src" / "deck-en"
+        loc_en.mkdir(parents=True)
+        (loc_en / "Presentation.toml").write_text(
+            '[presentation]\n'
+            'title = "Demo"\n'
+            'lang = "en"\n'
+            'master = "deck-ru"\n'
+            'engine = "marp"\n'
+            'formats = ["slidecast"]\n'
+            'title_slide = true\n'
+            'section_slides = false\n\n'
+            '[[segments]]\n'
+            'file = "intro.md"\n'
+            'title = "Intro"\n\n'
+            '[[segments]]\n'
+            'file = "flow.md"\n'
+            'title = "Flow"\n',
+            encoding="utf-8",
+        )
+        (loc_en / "intro.md").write_text("# Intro\n", encoding="utf-8")
+        (loc_en / "flow.md").write_text("# Step 1\n\n---\n\n# Step 2\n", encoding="utf-8")
+
+        self.assertEqual(
+            cli.main(["check-parity", "deck-ru", "deck-en", "--project-root", str(self.repo), "--strict"]),
+            0,
+        )
+
+        # Negative: missing master metadata fails under --strict
+        loc_es = self.repo / "docs" / "presentations" / "src" / "deck-es"
+        loc_es.mkdir(parents=True)
+        (loc_es / "Presentation.toml").write_text(
+            '[presentation]\n'
+            'title = "Demo ES"\n'
+            'lang = "ru"\n'
+            'engine = "marp"\n'
+            'formats = ["slidecast"]\n'
+            'title_slide = true\n'
+            'section_slides = false\n\n'
+            '[[segments]]\n'
+            'file = "intro.md"\n'
+            'title = "Intro"\n\n'
+            '[[segments]]\n'
+            'file = "flow.md"\n'
+            'title = "Flujo"\n',
+            encoding="utf-8",
+        )
+        (loc_es / "intro.md").write_text("# Intro\n", encoding="utf-8")
+        (loc_es / "flow.md").write_text("# Paso 1\n\n---\n\n# Paso 2\n", encoding="utf-8")
+        # Non-strict passes with warnings; strict fails
+        self.assertEqual(
+            cli.main(["check-parity", "deck-ru", "deck-es", "--project-root", str(self.repo)]),
+            0,
+        )
+        self.assertEqual(
+            cli.main(["check-parity", "deck-ru", "deck-es", "--project-root", str(self.repo), "--strict"]),
+            1,
+        )
+
+        # Negative: slide count mismatch fails even without --strict
+        (loc_es / "flow.md").write_text("# Only One Slide\n", encoding="utf-8")
+        self.assertEqual(
+            cli.main(["check-parity", "deck-ru", "deck-es", "--project-root", str(self.repo)]),
+            1,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

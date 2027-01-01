@@ -21,16 +21,33 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
 
-RUNNER_VERSION = "1.1.0"
 SCRIPT_DIR = Path(__file__).resolve().parent
+for _candidate in (SCRIPT_DIR, SCRIPT_DIR.parent.parent):
+    if (_candidate / "deck_structure.py").is_file():
+        if str(_candidate) not in sys.path:
+            sys.path.insert(0, str(_candidate))
+        break
+import deck_structure  # pylint: disable=wrong-import-position
+
+from deck_structure import (  # pylint: disable=wrong-import-position
+    FENCE_OPEN_RE,
+    extract_speaker_notes,
+    is_within_roots,
+    slide_id_for_parts,
+    split_slides,
+    strip_yaml_frontmatter,
+)
+
+RUNNER_VERSION = "1.2.0"
 BUILTIN_THEMES_DIR = SCRIPT_DIR / "themes"
 CHECK_OVERFLOW_SCRIPT = SCRIPT_DIR / "check_overflow.mjs"
 
-SUPPORTED_FORMATS = {"pdf", "html", "pptx"}
+SUPPORTED_FORMATS = {"pdf", "html", "pptx", "slidecast"}
 MARP_CORE_THEMES = {"default", "gaia", "uncover"}
 DARK_THEMES = {"technical-dark", "dark"}
+DEFAULT_LIGHT_THEME = "clean-light"
+DEFAULT_DARK_THEME = "technical-dark"
 
-FENCE_OPEN_RE = re.compile(r"^([ \t]*)(`{3,}|~{3,})([^\n]*)$")
 MD_IMG_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 HTML_IMG_SRC_RE = re.compile(r"(<img\b[^>]*?\bsrc=)(['\"])([^'\"]+)\2", re.IGNORECASE)
 CSS_URL_RE = re.compile(r"url\((['\"]?)([^)'\"]+)\1\)", re.IGNORECASE)
@@ -64,8 +81,12 @@ class PresentationConfig:
     author: str = ""
     date: str = ""
     lang: str = "en"
+    master: str = ""
     engine: str = "marp"
     theme: str = "clean-light"
+    themes: dict[str, str] = field(
+        default_factory=lambda: {"light": DEFAULT_LIGHT_THEME, "dark": DEFAULT_DARK_THEME}
+    )
     aspect_ratio: str = "16:9"
     formats: list[str] = field(default_factory=lambda: ["pdf"])
     paginate: bool = True
@@ -97,17 +118,6 @@ class StitchResult:
     missing_assets: list[tuple[str, str]]  # (source_label, reason_or_path)
     warnings: list[str]
     mermaid_count: int = 0
-
-
-def is_within_roots(path: Path, roots: list[Path]) -> bool:
-    resolved = path.resolve()
-    for root in roots:
-        try:
-            resolved.relative_to(root.resolve())
-            return True
-        except ValueError:
-            continue
-    return False
 
 
 def parse_manifest(manifest_path: Path) -> PresentationConfig:
@@ -175,6 +185,14 @@ def parse_manifest(manifest_path: Path) -> PresentationConfig:
     if not isinstance(variants, dict):
         raise ValueError("[variants] must be a table")
 
+    raw_themes = raw.get("themes")
+    if raw_themes is not None and not isinstance(raw_themes, dict):
+        raise ValueError("[themes] must be a table")
+    themes_map = {
+        "light": str((raw_themes or {}).get("light") or DEFAULT_LIGHT_THEME).strip(),
+        "dark": str((raw_themes or {}).get("dark") or DEFAULT_DARK_THEME).strip(),
+    }
+
     src_dir = manifest_path.parent.resolve()
     return PresentationConfig(
         manifest_path=manifest_path.resolve(),
@@ -185,8 +203,10 @@ def parse_manifest(manifest_path: Path) -> PresentationConfig:
         author=str(pres.get("author") or ""),
         date=str(pres.get("date") or ""),
         lang=str(pres.get("lang") or "en"),
+        master=str(pres.get("master") or "").strip(),
         engine=str(pres.get("engine") or "marp").lower(),
         theme=str(pres.get("theme") or "clean-light"),
+        themes=themes_map,
         aspect_ratio=str(pres.get("aspect_ratio") or "16:9"),
         formats=formats,
         paginate=bool(pres.get("paginate", True)),
@@ -241,57 +261,13 @@ def resolve_active_segments(
     return active, cfg.title_slide
 
 
-def strip_yaml_frontmatter(text: str) -> tuple[str, bool]:
-    """Strip leading YAML frontmatter from a segment file if accidentally present."""
-    lines = text.splitlines()
-    if not lines or lines[0].strip() != "---":
-        return text, False
-    for idx in range(1, len(lines)):
-        if lines[idx].strip() == "---":
-            block = lines[1:idx]
-            if any(":" in ln for ln in block) and not any(ln.strip().startswith("#") for ln in block):
-                return "\n".join(lines[idx + 1 :]).lstrip("\n"), True
-            break
-    return text, False
-
-
-def split_slides(markdown: str) -> list[str]:
-    """Split markdown into slides on standalone `---` lines outside fenced code blocks."""
-    slides: list[str] = []
-    buf: list[str] = []
-    in_fence = False
-    fence_char = ""
-    fence_len = 0
-
-    for line in markdown.splitlines():
-        if not in_fence:
-            m = FENCE_OPEN_RE.match(line)
-            if m:
-                in_fence = True
-                fence_char = m.group(2)[0]
-                fence_len = len(m.group(2))
-                buf.append(line)
-                continue
-            if line.strip() == "---":
-                slides.append("\n".join(buf).strip())
-                buf = []
-                continue
-            buf.append(line)
-        else:
-            stripped = line.strip()
-            if stripped and set(stripped) == {fence_char} and len(stripped) >= fence_len:
-                in_fence = False
-                fence_char = ""
-                fence_len = 0
-            buf.append(line)
-
-    slides.append("\n".join(buf).strip())
-    return [s for s in slides if s] if len(slides) > 1 else slides
-
-
-def resolve_theme_css(cfg: PresentationConfig, repo_root: Path) -> tuple[str, Path | None]:
+def resolve_theme_css(
+    cfg: PresentationConfig,
+    repo_root: Path,
+    theme_spec: str | None = None,
+) -> tuple[str, Path | None]:
     """Resolve theme name and optional CSS file path."""
-    theme = cfg.theme.strip()
+    theme = (theme_spec if theme_spec is not None else cfg.theme).strip()
     if theme.endswith(".css") or "/" in theme:
         candidate = (cfg.src_dir / theme).resolve()
         if not candidate.is_file():
@@ -321,20 +297,62 @@ def resolve_theme_css(cfg: PresentationConfig, repo_root: Path) -> tuple[str, Pa
     )
 
 
+def resolve_theme_variants(
+    cfg: PresentationConfig,
+    repo_root: Path,
+    selector: str = "default",
+) -> list[tuple[str, str, Path | None, bool]]:
+    """Return ordered list of (slot, theme_name, css_path, is_dark) variants."""
+    sel = selector.strip().lower()
+    if sel == "default":
+        if "slidecast" in cfg.formats:
+            sel = "all"
+        else:
+            t_name, t_css = resolve_theme_css(cfg, repo_root, cfg.theme)
+            is_dark = t_name in DARK_THEMES or cfg.theme.strip() == cfg.themes.get("dark")
+            slot = "dark" if is_dark else "light"
+            return [(slot, t_name, t_css, is_dark)]
+
+    if sel == "all":
+        l_name, l_css = resolve_theme_css(cfg, repo_root, cfg.themes["light"])
+        d_name, d_css = resolve_theme_css(cfg, repo_root, cfg.themes["dark"])
+        return [
+            ("light", l_name, l_css, False),
+            ("dark", d_name, d_css, True),
+        ]
+    if sel == "light":
+        l_name, l_css = resolve_theme_css(cfg, repo_root, cfg.themes["light"])
+        return [("light", l_name, l_css, False)]
+    if sel == "dark":
+        d_name, d_css = resolve_theme_css(cfg, repo_root, cfg.themes["dark"])
+        return [("dark", d_name, d_css, True)]
+
+    raise ValueError(f"Unsupported theme selector '{selector}' (expected: default, light, dark, all)")
+
+
 def extract_theme_name(css_path: Path) -> str | None:
     head = css_path.read_text(encoding="utf-8")[:1024]
     m = re.search(r"@theme\s+([A-Za-z0-9_.-]+)", head)
     return m.group(1) if m else None
 
 
-def build_mermaid_config(cfg: PresentationConfig, theme_name: str) -> dict[str, Any]:
+def build_mermaid_config(
+    cfg: PresentationConfig,
+    theme_name: str,
+    *,
+    is_dark: bool | None = None,
+) -> dict[str, Any]:
     """Build deterministic Mermaid config matching light or dark presentation theme."""
     req_theme = str(cfg.mermaid.get("theme") or "auto").lower()
-    is_dark = theme_name in DARK_THEMES or req_theme == "dark"
+    effective_dark = (
+        is_dark
+        if is_dark is not None
+        else (theme_name in DARK_THEMES)
+    ) or req_theme == "dark"
     m_theme = "base" if req_theme == "auto" else req_theme
     font_family = "Inter, Noto Sans, DejaVu Sans, sans-serif"
 
-    if m_theme == "base" and is_dark:
+    if m_theme == "base" and effective_dark:
         theme_vars = {
             "background": "transparent",
             "primaryColor": "#1b2a44",
@@ -695,12 +713,13 @@ def stitch_deck(
     variant: str | None = None,
     only_segment: str | None = None,
     dry_run_mermaid: bool = False,
+    is_dark: bool | None = None,
 ) -> StitchResult:
     selected_segments, include_title = resolve_active_segments(
         cfg, variant=variant, only_segment=only_segment
     )
     allow_html = bool(cfg.marp.get("html", True))
-    mermaid_cfg = build_mermaid_config(cfg, theme_name)
+    mermaid_cfg = build_mermaid_config(cfg, theme_name, is_dark=is_dark)
 
     slides: list[SlideEntry] = []
     referenced_assets: set[Path] = set()
@@ -1039,83 +1058,93 @@ def action_check(
     only_segment: str | None,
     static_only: bool,
     strict: bool,
+    theme_selector: str = "default",
 ) -> int:
-    theme_name, theme_css = resolve_theme_css(cfg, repo_root)
+    theme_variants = resolve_theme_variants(cfg, repo_root, theme_selector)
+    multi_theme = len(theme_variants) > 1
     doc_cache = cache_dir / cfg.doc_name
     doc_cache.mkdir(parents=True, exist_ok=True)
 
-    stitch = stitch_deck(
-        cfg,
-        repo_root,
-        cache_dir,
-        theme_name,
-        variant=variant,
-        only_segment=only_segment,
-        dry_run_mermaid=static_only,
-    )
-
     errors: list[str] = []
-    warnings: list[str] = list(stitch.warnings)
+    warnings: list[str] = []
+    slide_count = 0
+    mermaid_count = 0
 
-    for src_label, reason in stitch.missing_assets:
-        errors.append(f"{src_label}: {reason}")
-
-    if not only_segment and not variant:
-        for unused in find_unused_assets(cfg, stitch.referenced_assets):
-            rel = unused.relative_to(cfg.src_dir)
-            warnings.append(f"unused asset: {rel}")
-
-    for entry in stitch.slides:
-        for msg in lint_slide_density(entry, cfg.lint):
-            loc = f"slide {entry.global_index} ({entry.source_file}#{entry.local_slide})"
-            warnings.append(f"{loc}: {msg}")
-
-    if not static_only and not errors:
-        deck_md = doc_cache / "check-deck.md"
-        deck_html = doc_cache / "check-deck.html"
-        deck_md.write_text(stitch.markdown, encoding="utf-8")
-
-        run_marp(
-            deck_md,
-            output=deck_html,
-            fmt="html",
-            theme_css=theme_css,
-            allow_html=bool(cfg.marp.get("html", True)),
+    for idx_t, (slot, theme_name, theme_css, is_dark) in enumerate(theme_variants):
+        prefix = f"[{slot}] " if multi_theme else ""
+        stitch = stitch_deck(
+            cfg,
+            repo_root,
+            cache_dir,
+            theme_name,
+            variant=variant,
+            only_segment=only_segment,
+            dry_run_mermaid=static_only,
+            is_dark=is_dark,
         )
-        ov_report = run_overflow_check(deck_html)
+        slide_count = len(stitch.slides)
+        mermaid_count = stitch.mermaid_count
 
-        for item in ov_report.get("slides", []):
-            idx = int(item["slide"])
-            entry = stitch.slides[idx - 1] if 1 <= idx <= len(stitch.slides) else None
-            src = (
-                f"{entry.source_file}#{entry.local_slide}"
-                if entry and not entry.is_auto
-                else (entry.source_file if entry else "?")
+        if idx_t == 0:
+            warnings.extend(stitch.warnings)
+            for src_label, reason in stitch.missing_assets:
+                errors.append(f"{src_label}: {reason}")
+            if not only_segment and not variant:
+                for unused in find_unused_assets(cfg, stitch.referenced_assets):
+                    rel = unused.relative_to(cfg.src_dir)
+                    warnings.append(f"unused asset: {rel}")
+            for entry in stitch.slides:
+                for msg in lint_slide_density(entry, cfg.lint):
+                    loc = f"slide {entry.global_index} ({entry.source_file}#{entry.local_slide})"
+                    warnings.append(f"{loc}: {msg}")
+
+        if not static_only and not errors:
+            deck_md = doc_cache / f"check-deck-{slot}.md"
+            deck_html = doc_cache / f"check-deck-{slot}.html"
+            deck_md.write_text(stitch.markdown, encoding="utf-8")
+
+            run_marp(
+                deck_md,
+                output=deck_html,
+                fmt="html",
+                theme_css=theme_css,
+                allow_html=bool(cfg.marp.get("html", True)),
             )
-            heading = item.get("heading") or (slide_heading(entry.markdown) if entry else "")
-            label = f"slide {idx} ({src}{f' — {heading}' if heading else ''})"
+            ov_report = run_overflow_check(deck_html)
 
-            if item.get("overflow_y_px", 0) > 0:
-                errors.append(
-                    f"{label}: vertical overflow (+{item['overflow_y_px']}px) "
-                    f"[{', '.join(item.get('clipped', []))}]"
+            for item in ov_report.get("slides", []):
+                idx = int(item["slide"])
+                entry = stitch.slides[idx - 1] if 1 <= idx <= len(stitch.slides) else None
+                src = (
+                    f"{entry.source_file}#{entry.local_slide}"
+                    if entry and not entry.is_auto
+                    else (entry.source_file if entry else "?")
                 )
-            if item.get("overflow_x_px", 0) > 0:
-                errors.append(
-                    f"{label}: horizontal overflow (+{item['overflow_x_px']}px) "
-                    f"[{', '.join(item.get('clipped', []))}]"
-                )
-            for bimg in item.get("broken_images", []):
-                errors.append(f"{label}: broken image '{bimg}'")
-            if item.get("empty"):
-                warnings.append(f"{label}: empty slide")
-            for clip in item.get("clipped", []):
-                if "overlaps footer" in clip and item.get("overflow_y_px", 0) == 0:
-                    warnings.append(f"{label}: {clip}")
+                heading = item.get("heading") or (slide_heading(entry.markdown) if entry else "")
+                label = f"{prefix}slide {idx} ({src}{f' — {heading}' if heading else ''})"
 
+                if item.get("overflow_y_px", 0) > 0:
+                    errors.append(
+                        f"{label}: vertical overflow (+{item['overflow_y_px']}px) "
+                        f"[{', '.join(item.get('clipped', []))}]"
+                    )
+                if item.get("overflow_x_px", 0) > 0:
+                    errors.append(
+                        f"{label}: horizontal overflow (+{item['overflow_x_px']}px) "
+                        f"[{', '.join(item.get('clipped', []))}]"
+                    )
+                for bimg in item.get("broken_images", []):
+                    errors.append(f"{label}: broken image '{bimg}'")
+                if item.get("empty"):
+                    warnings.append(f"{label}: empty slide")
+                for clip in item.get("clipped", []):
+                    if "overlaps footer" in clip and item.get("overflow_y_px", 0) == 0:
+                        warnings.append(f"{label}: {clip}")
+
+    theme_info = f", themes={'+'.join(slot for slot, _, _, _ in theme_variants)}" if multi_theme else ""
     print(
-        f"[check] {cfg.doc_name}: {len(stitch.slides)} slide(s), "
-        f"{stitch.mermaid_count} mermaid diagram(s), "
+        f"[check] {cfg.doc_name}: {slide_count} slide(s), "
+        f"{mermaid_count} mermaid diagram(s){theme_info}, "
         f"{len(errors)} error(s), {len(warnings)} warning(s)"
     )
     for w in warnings:
@@ -1128,18 +1157,19 @@ def action_check(
     return 0
 
 
-def action_preview(
+def _render_preview_dir(
     cfg: PresentationConfig,
     repo_root: Path,
     cache_dir: Path,
+    slides_dir: Path,
+    deck_md: Path,
     *,
+    theme_name: str,
+    theme_css: Path | None,
+    is_dark: bool,
     variant: str | None,
     only_segment: str | None,
 ) -> int:
-    theme_name, theme_css = resolve_theme_css(cfg, repo_root)
-    doc_cache = cache_dir / cfg.doc_name
-    doc_cache.mkdir(parents=True, exist_ok=True)
-
     stitch = stitch_deck(
         cfg,
         repo_root,
@@ -1147,19 +1177,17 @@ def action_preview(
         theme_name,
         variant=variant,
         only_segment=only_segment,
+        is_dark=is_dark,
     )
     if stitch.missing_assets:
         for src_label, reason in stitch.missing_assets:
             print(f"[error] {src_label}: {reason}", file=sys.stderr)
         return 1
 
-    suffix = f"-{Path(only_segment).stem}" if only_segment else (f"-{variant}" if variant else "")
-    slides_dir = doc_cache / f"slides{suffix}"
     if slides_dir.exists():
         shutil.rmtree(slides_dir)
     slides_dir.mkdir(parents=True, exist_ok=True)
 
-    deck_md = doc_cache / f"preview{suffix}.md"
     deck_md.write_text(stitch.markdown, encoding="utf-8")
 
     out_base = slides_dir / "slide.png"
@@ -1212,6 +1240,70 @@ def action_preview(
         + "\n",
         encoding="utf-8",
     )
+    return 0
+
+
+def action_preview(
+    cfg: PresentationConfig,
+    repo_root: Path,
+    cache_dir: Path,
+    *,
+    variant: str | None,
+    only_segment: str | None,
+    theme_selector: str = "default",
+) -> int:
+    theme_variants = resolve_theme_variants(cfg, repo_root, theme_selector)
+    multi_theme = len(theme_variants) > 1
+    doc_cache = cache_dir / cfg.doc_name
+    doc_cache.mkdir(parents=True, exist_ok=True)
+    suffix = f"-{Path(only_segment).stem}" if only_segment else (f"-{variant}" if variant else "")
+
+    if not multi_theme:
+        slot, theme_name, theme_css, is_dark = theme_variants[0]
+        slides_dir = doc_cache / f"slides{suffix}"
+        deck_md = doc_cache / f"preview{suffix}.md"
+        return _render_preview_dir(
+            cfg,
+            repo_root,
+            cache_dir,
+            slides_dir,
+            deck_md,
+            theme_name=theme_name,
+            theme_css=theme_css,
+            is_dark=is_dark,
+            variant=variant,
+            only_segment=only_segment,
+        )
+
+    rendered_dirs: dict[str, Path] = {}
+    for slot, theme_name, theme_css, is_dark in theme_variants:
+        slides_dir = doc_cache / f"slides-{slot}{suffix}"
+        deck_md = doc_cache / f"preview-{slot}{suffix}.md"
+        rc = _render_preview_dir(
+            cfg,
+            repo_root,
+            cache_dir,
+            slides_dir,
+            deck_md,
+            theme_name=theme_name,
+            theme_css=theme_css,
+            is_dark=is_dark,
+            variant=variant,
+            only_segment=only_segment,
+        )
+        if rc != 0:
+            return rc
+        rendered_dirs[slot] = slides_dir
+
+    # Keep canonical slides/ synced to primary theme so mp4 callers remain backwards-compatible
+    primary_name, _ = resolve_theme_css(cfg, repo_root, cfg.theme)
+    primary_is_dark = primary_name in DARK_THEMES or cfg.theme.strip() == cfg.themes.get("dark")
+    primary_slot = "dark" if primary_is_dark else "light"
+    primary_src = rendered_dirs.get(primary_slot) or next(iter(rendered_dirs.values()))
+    canonical_dir = doc_cache / f"slides{suffix}"
+    if canonical_dir.exists():
+        shutil.rmtree(canonical_dir)
+    shutil.copytree(primary_src, canonical_dir)
     return 0
 
 
@@ -1425,7 +1517,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--action", required=True, choices=["check", "preview", "build", "watch"])
     parser.add_argument("--variant", default=None, help="Optional variant name")
     parser.add_argument("--segment", default=None, help="Optional single segment filename")
-    parser.add_argument("--formats", default=None, help="Comma-separated formats override (pdf,html,pptx)")
+    parser.add_argument("--formats", default=None, help="Comma-separated formats override (pdf,html,pptx,slidecast)")
+    parser.add_argument("--theme", default="default", choices=["default", "light", "dark", "all"], help="Theme selection for check/preview")
     parser.add_argument("--force", action="store_true", help="Force rebuild even when inputs hash matches")
     parser.add_argument("--static-only", action="store_true", help="Skip headless browser checks")
     parser.add_argument("--strict", action="store_true", help="Fail check on warnings as well")
@@ -1448,6 +1541,7 @@ def main(argv: list[str] | None = None) -> int:
                 only_segment=args.segment,
                 static_only=args.static_only,
                 strict=args.strict,
+                theme_selector=args.theme,
             )
         if args.action == "preview":
             return action_preview(
@@ -1456,6 +1550,7 @@ def main(argv: list[str] | None = None) -> int:
                 cache_dir,
                 variant=args.variant,
                 only_segment=args.segment,
+                theme_selector=args.theme,
             )
         if args.action == "build":
             fmts = [f.strip() for f in args.formats.split(",") if f.strip()] if args.formats else None

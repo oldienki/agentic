@@ -1,10 +1,11 @@
 # Architecture Proposal: Slidecast Export, Dual Themes, and Localization Parity
 
-> **Note:** This proposal follows the workflow defined in [PROPOSAL.md](../../PROPOSAL.md).
+> **Note:** This proposal follows the workflow defined in [PROPOSAL.md](../../../PROPOSAL.md).
 
 - **Author:** Alexey Sudachan & Antigravity
 - **Created:** 2027-01-01
-- **Status:** created
+- **Status:** implemented
+- **Implemented:** 2027-01-01
 
 ## 1. Summary
 

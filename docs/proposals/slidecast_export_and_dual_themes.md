@@ -114,8 +114,9 @@ Define one engine-agnostic directory bundle contract shared by `presentation.py`
     ]
   }
   ```
+  - `width` and `height` are read dynamically from the rendered PNG IHDR header (supporting both `16:9` and `4:3` aspect ratios) rather than hardcoded.
 - **Narrated extensions (`mode = "deepdive"`):**
-  - `audio`: `{ "file": "audio.m4a", "codec": "aac", "sample_rate": 48000, "channels": 1, "duration_ms": 425120 }`.
+  - `audio`: `{ "file": "audio.m4a", "codec": "aac", "sample_rate": 48000, "channels": 1, "duration_ms": 425120 }`, where `duration_ms` equals `int(round(cur_time * 1000))` from concatenated normalized WAV clip durations (matching `timeline[-1]["end_ms"]` without a separate `ffprobe` call).
   - `subtitles`: `{ "file": "subtitles.vtt", "format": "webvtt", "lang": "ru" }`.
   - `timeline`: ordered list of merged non-empty slide segments `[{ "start_ms": 0, "end_ms": 18420, "slide_id": "title", "chapter_index": 1 }, ...]`.
   - Each `chapters[]` entry adds `"start_ms"` and `"end_ms"` computed from `DeepDive` segment boundaries.
@@ -131,20 +132,23 @@ Define one engine-agnostic directory bundle contract shared by `presentation.py`
   - Add optional `[themes]` table (`light = "clean-light"`, `dark = "technical-dark"` defaults) and optional `presentation.master = "<master-doc>"` string for localized decks.
   - Add `"slidecast"` to `SUPPORTED_FORMATS` in both `tools/presentation/presentation.py` and `tools/presentation/engines/marp/runner.py`.
 - **CLI changes (`tools/presentation/presentation.py`):**
-  - Add `--theme` (`choices=["default", "light", "dark", "all"]`, default `"default"`) to `check` and `preview`. When `--theme default` is used and `"slidecast"` is in `cfg.formats`, `check` and `preview` resolve to `"all"` (both `light` and `dark`); otherwise they use single `cfg.theme`.
+  - Add `--theme` (`choices=["default", "light", "dark", "all"]`, default `"default"`) to `check` and `preview`, forwarding `--theme` in both the Docker path and the host-only `--static-only` branch of `cmd_check()`. When `--theme default` is used and `"slidecast"` is in `cfg.formats`, `check` and `preview` resolve to `"all"` (both `light` and `dark`); otherwise they use single `cfg.theme`.
   - Pass `--slidecast-dir /workspace/repo/output/slidecasts` (ensuring directory creation on host) in `run_engine_container()`.
-  - Update `cmd_list()` to detect built `slidecast` bundles at `output/slidecasts/<doc>/slidecast.json` alongside `docs/presentations/<doc>.<ext>`.
-- **Marp runner changes (`tools/presentation/engines/marp/runner.py` and `Dockerfile`):**
-  - Add `webp` apt package to `tools/presentation/engines/marp/Dockerfile` so `cwebp` is available in PATH.
-  - Refactor `resolve_theme_css()` to accept an explicit `theme_spec: str` argument and add `resolve_theme_variants(cfg, repo_root, selector)` returning `[("light", name, css), ("dark", name, css)]` or a single entry.
-  - Add `extract_speaker_notes(slide_md: str) -> str` that collects HTML comments outside fenced code blocks while filtering out Marp directives (`_class`, `class`, `_paginate`, `paginate`, `header`, `footer`, `style`, `theme`, `backgroundColor`, `backgroundImage`, `color`, `size`, `headingDivider`, `math`, `marp`, and `mermaid-dry-run`).
+  - Update `--formats` argparse help strings in `init` and `build` to include `slidecast`, and update `cmd_list()` to detect built `slidecast` bundles at `output/slidecasts/<doc>/slidecast.json` alongside `docs/presentations/<doc>.<ext>`.
+  - Align `cmd_build_image()` and `.github/workflows/presentation-marp.yml` with the `tools/deepdive/` Docker layout: set Docker build context to `tools/presentation/` (workflow path filter `tools/presentation/**`) so `tools/presentation/deck_structure.py` can be copied into the Marp image cleanly.
+- **Shared deck parser (`tools/presentation/deck_structure.py`) and Marp runner changes (`tools/presentation/engines/marp/runner.py` and `Dockerfile`):**
+  - Extract pure-stdlib slide splitting, stable slide ID mapping, speaker note extraction, and parity inspection into `tools/presentation/deck_structure.py`, imported by both `presentation.py` (`check-parity`) and `engines/marp/runner.py`.
+  - Add `webp` apt package to `tools/presentation/engines/marp/Dockerfile` so `cwebp` is available in PATH, and copy `deck_structure.py` plus `engines/marp/` files from the `tools/presentation/` build context.
+  - Refactor `resolve_theme_css()` to accept an explicit `theme_spec: str` argument and add `resolve_theme_variants(cfg, repo_root, selector)` returning `[("light", name, css, False), ("dark", name, css, True)]` or a single `(slot, name, css, is_dark)` entry.
+  - Pass explicit `is_dark: bool` from `resolve_theme_variants()` into `stitch_deck()` and `build_mermaid_config(cfg, theme_name, is_dark=...)` so custom dark CSS themes configured under `[themes] dark = ...` receive dark Mermaid palettes when `[mermaid] theme = "auto"` rather than relying solely on `DARK_THEMES`.
+  - In `extract_speaker_notes(slide_md: str) -> str`, strip fenced code blocks first, then collect HTML comments while filtering out Marp directives (`_class`, `class`, `_paginate`, `paginate`, `header`, `footer`, `style`, `theme`, `backgroundColor`, `backgroundImage`, `color`, `size`, `headingDivider`, `math`, `marp`, and `mermaid-dry-run`).
   - In `action_check`: iterate over resolved themes so headless overflow checks validate both `light` and `dark` decks, prefixing theme name in diagnostics when checking multiple themes.
-  - In `action_preview`: when multiple themes are selected, write `.cache/presentation/<doc>/slides-<theme>/` (`slides-light/`, `slides-dark/`) and keep single-theme `slides/` unchanged for existing workflows.
-  - In `action_build` for `fmt == "slidecast"`:
+  - In `action_preview`: when multiple themes are selected, write `.cache/presentation/<doc>/slides-<theme>/` (`slides-light/`, `slides-dark/`) and sync `.cache/presentation/<doc>/slides/` from the primary theme (matching `cfg.theme`) so existing `deepdive.py --formats mp4` callers reading `.cache/presentation/<doc>/slides/manifest.json` remain backwards-compatible.
+  - In `action_build`: compute per-format `inputs_hash` via `compute_inputs_hash(..., theme_css_list=[...], schema_version=...)` so single-theme formats (`pdf`, `html`, `pptx`) hash only the primary theme CSS while `slidecast` hashes both `light` and `dark` theme CSS files plus the slidecast schema version, checking `(slidecast_out / "slidecast.json").is_file()` for up-to-date skipping. For `fmt == "slidecast"`:
     1. Render PNGs for both `light` and `dark` themes in temp cache dirs via `run_marp(..., fmt="png")`.
     2. Convert each PNG to WebP via `cwebp -quiet -q 90 -sharp_yuv` (falling back cleanly with clear error if `cwebp` is missing), read PNG dimensions from the PNG IHDR header (stdlib `struct.unpack`, zero PIL dependency), and stage into a temporary sibling directory `.slidecast-<doc>.tmp`.
     3. Write `slidecast.json` (`mode = "deck"`, `slide_format = "webp"`, `themes = ["light", "dark"]`, `slides`, `chapters`).
-    4. Atomically swap staged directory into `output/slidecasts/<out_stem>/` (replace old dir cleanly with backup/rename rollback on error) and record `inputs_hash` (including both theme CSS files) in `build-state-<variant>.json`.
+    4. Atomically swap staged directory into `output/slidecasts/<out_stem>/` (replace old dir cleanly with backup/rename rollback on error) and record per-format `inputs_hash` in `build-state-<variant>.json`.
 
 ### 4.3 Host-Only Localization Parity Checker (`presentation.py check-parity`)
 
@@ -161,8 +165,8 @@ Define one engine-agnostic directory bundle contract shared by `presentation.py`
 ### 4.4 Narrated Slidecast Export and Spanish Voices (`deepdive.py` and `deepdive/common.py`)
 
 - **Formats and audio encoding:**
-  - Add `"slidecast"` to `SUPPORTED_FORMATS` in `tools/deepdive/deepdive.py` and `tools/deepdive/common.py`.
-  - Add `"m4a"` support in `assemble_audio()`: `-c:a aac -ar 48000 -ac 1 -b:a 96k -movflags +faststart -f ipod` (or `-f mp4`), preserving EBU R128 `loudnorm` and metadata tags.
+  - Add `"slidecast"` to `SUPPORTED_FORMATS` in `tools/deepdive/deepdive.py` and `tools/deepdive/common.py`, and update `--formats` argparse help text in `init`, `preview`, and `build` to list `slidecast`.
+  - Add `"m4a"` support in `assemble_audio()`: `-c:a aac -ar 48000 -ac 1 -b:a 96k -movflags +faststart -f mp4`, preserving EBU R128 `loudnorm` and metadata tags.
 - **WebVTT generator (`build_vtt_content` in `common.py`):**
   - Extract shared proportional 2-line cue splitting from `build_srt_content` into a helper `_iter_subtitle_cues(subtitles)` returning `(start, end, speaker, chunk_text)`.
   - Implement `format_vtt_timestamp(secs)` (`HH:MM:SS.mmm`) and `build_vtt_content(subtitles)` emitting `WEBVTT\n\n` followed by cues formatted with `<v Speaker>text` (escaping `<`, `>`, `&` in speaker/text safely).
@@ -171,8 +175,9 @@ Define one engine-agnostic directory bundle contract shared by `presentation.py`
   - In `tools/deepdive/common.py`:
     - Add `load_slidecast_manifest(repo_root, presentation_name)` reading `output/slidecasts/<presentation>/slidecast.json` and validating `schema_version == 1`, non-empty `slides`, and path containment for every theme slide file.
     - Add `resolve_slidecast_ref(ref, slides)` resolving `"title"`/`"cover"`, 1-based slide index, or exact stable `id` (`"intro.md#1"`, `"section:intro.md"`) to the slide's canonical `id`.
+    - Update all three `"mp4" in cfg.formats` guards in `lint_script()` (linked presentation requirement, slide pacing budget, and initial `<!-- slide: ... -->` warning) to cover `"mp4" in cfg.formats or "slidecast" in cfg.formats`, and check `slidecast.json` first then preview `manifest.json` when validating `<!-- slide: ... -->` cues.
     - Track slide cues by `(slide_id, duration_secs)` during clip synthesis whenever `"slidecast"` is requested, independent of `"mp4"` PNG paths.
-    - Add `assemble_slidecast(...)` writing `audio.m4a`, `subtitles.vtt`, copied `slides/<theme>/*` assets from the presentation bundle, and enriched `slidecast.json` (`mode = "deepdive"`, `audio`, `subtitles`, `timeline`, chapter `start_ms`/`end_ms`) into a temporary sibling directory and swapping atomically into `<output_dir>/<slug>.slidecast/` (or `.cache/deepdive/<slug>/preview<suffix>.slidecast/` for `preview`).
+    - Add `assemble_slidecast(...)` writing `audio.m4a`, `subtitles.vtt`, copied `slides/<theme>/*` assets from the presentation bundle, and enriched `slidecast.json` (`mode = "deepdive"`, `audio` with `duration_ms = int(round(cur_time * 1000))`, `subtitles`, `timeline`, chapter `start_ms`/`end_ms`) into a temporary sibling directory and swapping atomically into `<output_dir>/<slug>.slidecast/` (or `.cache/deepdive/<slug>/preview<suffix>.slidecast/` for `preview`).
     - Update `compute_inputs_hash()` and `run_engine_pipeline()` build-state checks to handle directory outputs (`(out_path / "slidecast.json").is_file()`) and include the presentation bundle's `slidecast.json` + slide asset hashes.
     - Update `cmd_list()` in `deepdive.py` to recognize built `<slug>.slidecast/slidecast.json` directories.
 - **Spanish Kokoro voices:**
@@ -216,39 +221,42 @@ flowchart LR
 
 ## 6. Implementation Plan
 
-Execute this proposal through the Planning and Execution Workflow (`WORKFLOW.md`) using the **Standard** plan tier in `project/PLAN_slidecast_export_and_dual_themes.md` (this change introduces a new public cross-tool JSON schema and modifies CLI/Docker contracts).
+Execute this proposal through the Planning and Execution Workflow (`WORKFLOW.md`) using the **Standard** plan tier in `project/PLAN_slidecast_export_and_dual_themes.md`.
+Triggered `WORKFLOW.md` High-Risk Categories: **public API or public interface** (CLI flags, `Presentation.toml`/`DeepDive.toml` schema, `slidecast.json` v1 contract) and **deployment configuration or infrastructure** (`engines/marp/Dockerfile`, `.github/workflows/presentation-marp.yml`). Use `Risk Tier: high:public-api,infrastructure` and `Verification Tier: dependency` in the plan.
 
 ### Phase 1 — Presentation Dual-Theme Config, Speaker Notes, and `check-parity`
-- **Goal:** Support `[themes]`, `presentation.master`, `--theme`, speaker note extraction, and host-only `check-parity` without requiring Docker changes yet.
+- **Goal:** Support `[themes]`, `presentation.master`, `--theme`, speaker note extraction, and host-only `check-parity` using a shared stdlib helper module.
 - **Files to touch:**
+  - `tools/presentation/deck_structure.py` (new)
   - `tools/presentation/presentation.py`
   - `tools/presentation/engines/marp/runner.py`
   - `tools/presentation/tests/test_presentation.py`
 - **Approach:**
-  1. Add `master: str = ""` and `themes: dict[str, str]` to `PresentationConfig` in `parse_manifest()` with defaults `{"light": "clean-light", "dark": "technical-dark"}`. Add `"slidecast"` to `SUPPORTED_FORMATS` in both files.
-  2. Refactor `resolve_theme_css()` to take `theme_spec: str` and add `resolve_theme_variants(cfg, repo_root, selector)`.
-  3. Implement `slide_id_for_entry(entry: SlideEntry) -> str` and `extract_speaker_notes(slide_md: str) -> str` (stripping fenced blocks first, extracting `<!-- ... -->`, and ignoring Marp directive comments).
-  4. Update `action_check()` and `action_preview()` to iterate over resolved theme variants when `--theme` is `all` (or `default` with `"slidecast"` in formats).
-  5. Add `cmd_check_parity()` in `presentation.py` reusing `parse_manifest()`, `resolve_active_segments()`, `strip_yaml_frontmatter()`, and `split_slides()` (importable directly from `engines/marp/runner.py` or a small shared helper `tools/presentation/deck_structure.py` so future engines like Typst share the exact same parser without importing Marp!). Prefer creating `tools/presentation/deck_structure.py` (stdlib only) for slide splitting, note extraction, and parity inspection.
+  1. Create `tools/presentation/deck_structure.py` (pure stdlib) owning `split_slides()`, `strip_yaml_frontmatter()`, `slide_id_for_entry()`, `extract_speaker_notes()` (stripping fenced code blocks first and ignoring Marp directive comments), and host-side parity extraction.
+  2. Add `master: str = ""` and `themes: dict[str, str]` to `PresentationConfig` in `parse_manifest()` with defaults `{"light": "clean-light", "dark": "technical-dark"}`. Add `"slidecast"` to `SUPPORTED_FORMATS` in both `presentation.py` and `engines/marp/runner.py`, and update `--formats` help strings.
+  3. Refactor `resolve_theme_css()` to take `theme_spec: str`, add `resolve_theme_variants(cfg, repo_root, selector)` returning `(slot, name, css, is_dark)` tuples, and pass explicit `is_dark` into `stitch_deck()` and `build_mermaid_config()` so custom dark themes in `[themes]` get dark Mermaid diagrams.
+  4. Update `action_check()` and `action_preview()` to iterate over resolved theme variants when `--theme` is `all` (or `default` with `"slidecast"` in formats); forward `--theme` in both Docker and `--static-only` paths of `presentation.py:cmd_check()`. In `action_preview()`, sync `.cache/presentation/<doc>/slides/` from the primary theme alongside `slides-light/` and `slides-dark/` so `mp4` callers never break.
+  5. Add `cmd_check_parity()` in `presentation.py` using `deck_structure.py`.
 - **Tips and hints:**
-  - Keep `deck_structure.py` pure stdlib so `presentation.py check-parity` and `engines/marp/runner.py` can both import it cleanly (`COPY` it into `engines/marp/Dockerfile` too, or keep runner self-contained inside Docker by updating build context to `tools/presentation/` like `deepdive.py` already does!). Check `presentation.py:cmd_build_image` — currently Docker build context is `eng.dockerfile_dir`; either keep `marp/runner.py` self-contained or switch build context carefully (also check `.github/workflows/presentation-marp.yml`!). Checking `.github/workflows/presentation-marp.yml` first avoids breaking GHCR CI builds.
+  - Keep `deck_structure.py` importable both on the host (`sys.path` to `tools/presentation/`) and inside Docker (`/opt/presentation-marp/deck_structure.py`), mirroring how `tools/deepdive/common.py` is imported by both host `deepdive.py` and container runners.
 - **References:**
   - `tools/presentation/presentation.py` (`cmd_check`, `cmd_preview`, `cmd_build`, `cmd_build_image`)
-  - `tools/presentation/engines/marp/runner.py` (`parse_manifest`, `resolve_theme_css`, `stitch_deck`, `action_check`, `action_preview`)
-  - `.github/workflows/presentation-marp.yml`
+  - `tools/presentation/engines/marp/runner.py` (`parse_manifest`, `resolve_theme_css`, `build_mermaid_config`, `stitch_deck`, `action_check`, `action_preview`)
+  - `tools/deepdive/deepdive.py` (`cmd_build_image` context pattern)
 
-### Phase 2 — Marp `slidecast` Export and `cwebp` Support
-- **Goal:** Enable `presentation.py build <doc> --formats slidecast` producing dual-theme WebP slides and `slidecast.json` v1 in `output/slidecasts/<doc>/`.
+### Phase 2 — Marp `slidecast` Export, Docker Context Alignment, and `cwebp` Support
+- **Goal:** Enable `presentation.py build <doc> --formats slidecast` producing dual-theme WebP slides and `slidecast.json` v1 in `output/slidecasts/<doc>/`, with aligned local and CI Docker builds.
 - **Files to touch:**
   - `tools/presentation/engines/marp/Dockerfile`
-  - `tools/presentation/engines/marp/runner.py`
+  - `.github/workflows/presentation-marp.yml`
   - `tools/presentation/presentation.py`
+  - `tools/presentation/engines/marp/runner.py`
   - `tools/presentation/tests/test_presentation.py`
 - **Approach:**
-  1. Add `webp` to `apt-get install` in `tools/presentation/engines/marp/Dockerfile`.
+  1. Align Docker build context to `tools/presentation/` in both `presentation.py:cmd_build_image()` and `.github/workflows/presentation-marp.yml` (`context: ./tools/presentation`, `paths: ["tools/presentation/**", ".github/workflows/presentation-marp.yml"]`), add `webp` to `apt-get install` in `tools/presentation/engines/marp/Dockerfile`, and copy `deck_structure.py` plus `engines/marp/*` into `/opt/presentation-marp/`.
   2. Add `--slidecast-dir` CLI arg to `marp/runner.py` (default `/workspace/repo/output/slidecasts`) and pass it from `presentation.py:run_engine_container()`.
   3. Add helpers in `marp/runner.py`: `png_dimensions(path)` (reads bytes 16..24 of PNG IHDR with `struct.unpack(">II", ...)`), `convert_png_to_webp(src_png, dst_webp)` (invokes `cwebp -quiet -q 90 -sharp_yuv`), `build_chapters(selected_segments, slides)`, and `atomic_replace_dir(staged_dir, target_dir)`.
-  4. Extend `action_build()` to handle `fmt == "slidecast"`: compute `inputs_hash` covering both `light` and `dark` theme CSS files, check `(out_dir / "slidecast.json").is_file()` for up-to-date skipping, render both themes to PNG -> WebP, write `slidecast.json`, and swap atomically.
+  4. Update `compute_inputs_hash()` to accept `theme_css_list: list[Path]` and optional `extra_tag: str`, and update `action_build()` to compute per-format hashes (primary theme CSS for `pdf`/`html`/`pptx`; `[light_css, dark_css]` + schema version for `slidecast`), check `(slidecast_out / "slidecast.json").is_file()` for up-to-date skipping, render both themes to PNG -> WebP, write `slidecast.json`, and swap atomically.
   5. Update `cmd_list()` in `presentation.py` to report built `slidecast` bundles.
 - **Tips and hints:**
   - Validate `--slidecast-dir` containment inside `repo_root` via `is_within_roots()`.
@@ -256,6 +264,7 @@ Execute this proposal through the Planning and Execution Workflow (`WORKFLOW.md`
 - **References:**
   - `tools/presentation/engines/marp/runner.py` (`compute_inputs_hash`, `run_marp`, `action_build`)
   - `tools/presentation/engines/marp/Dockerfile`
+  - `.github/workflows/presentation-marp.yml` and `.github/workflows/deepdive-engines.yml`
 
 ### Phase 3 — DeepDive `slidecast` Export, WebVTT, AAC, and Spanish Voices
 - **Goal:** Enable `deepdive.py build <slug> --formats slidecast` and `preview --formats slidecast` producing `<output_dir>/<slug>.slidecast/` with `audio.m4a`, `subtitles.vtt`, dual-theme slides, and `slide_id`-keyed `timeline[]`.
@@ -264,13 +273,13 @@ Execute this proposal through the Planning and Execution Workflow (`WORKFLOW.md`
   - `tools/deepdive/common.py`
   - `tools/deepdive/tests/test_deepdive.py`
 - **Approach:**
-  1. Add `"slidecast"` to `SUPPORTED_FORMATS` in both files and add `"es"` Kokoro voice defaults (`em_alex`, `ef_dora`) to `default_voices_toml()` in `deepdive.py`.
+  1. Add `"slidecast"` to `SUPPORTED_FORMATS` in both files, update `--formats` argparse help strings, and add `"es"` Kokoro voice defaults (`em_alex`, `ef_dora`) to `default_voices_toml()` in `deepdive.py`.
   2. Add `ensure_presentation_slidecast(project_root, presentation_name)` in `deepdive.py` checking `output/slidecasts/<presentation>/slidecast.json` mtime against `docs/presentations/src/<presentation>/` and invoking `presentation.py build <presentation> --formats slidecast` when missing/stale. Trigger in `cmd_build` and `cmd_preview` when `"slidecast"` is requested.
   3. In `common.py`:
      - Factor `_iter_subtitle_cues(subtitles)` out of `build_srt_content()` and implement `format_vtt_timestamp()` + `build_vtt_content()`.
-     - Add `"m4a"` branch to `assemble_audio()` (`-c:a aac -ar 48000 -ac 1 -b:a 96k -movflags +faststart -f ipod`).
-     - Add `load_slidecast_manifest()`, `resolve_slidecast_ref()`, `merge_consecutive_slide_id_cues()`, `atomic_replace_dir()`, and `assemble_slidecast()`.
-     - Update `lint_script()` to require `deepdive.presentation` when `"slidecast"` is in `cfg.formats` and validate `<!-- slide: ... -->` references against either `.cache/presentation/.../manifest.json` or `output/slidecasts/.../slidecast.json`.
+     - Add `"m4a"` branch to `assemble_audio()` (`-c:a aac -ar 48000 -ac 1 -b:a 96k -movflags +faststart -f mp4`).
+     - Add `load_slidecast_manifest()`, `resolve_slidecast_ref()`, `merge_consecutive_slide_id_cues()`, `atomic_replace_dir()`, and `assemble_slidecast()` (setting `audio.duration_ms = int(round(cur_time * 1000))`).
+     - Update all three `"mp4" in cfg.formats` guards in `lint_script()` (presentation required check, slide pacing budget, and initial `<!-- slide: ... -->` warning) to cover `"slidecast"` as well, validating `<!-- slide: ... -->` references against `output/slidecasts/<pres>/slidecast.json` first and `.cache/presentation/<pres>/slides/manifest.json` as fallback.
      - Update `run_engine_pipeline()` to track `slide_id_cues: list[tuple[str, float]]` when `"slidecast"` is requested, compute `slidecast_hash`, check `(out_path / "slidecast.json").is_file()` for up-to-date detection, and invoke `assemble_slidecast()`.
   4. Update `cmd_list()` in `deepdive.py` to detect `<slug>.slidecast/slidecast.json`.
 - **Tips and hints:**
@@ -351,3 +360,16 @@ Execute this proposal through the Planning and Execution Workflow (`WORKFLOW.md`
 
 - **Non-blocking:** Exact `cwebp` encoding preset (`-q 90 -sharp_yuv` lossy vs. `-near_lossless 60` for ultra-crisp UI text) — benchmark file size vs. visual sharpness on a real Marp code/diagram slide during Phase 2 implementation.
 - **Non-blocking:** Whether `agentic/Justfile` should add convenience targets or keep `build-presentation-image` / `build-deepdive-image` as-is (existing targets already cover rebuilding `marp`, `kokoro`, and `piper`).
+
+## Validation Record
+
+- **Validated:** 2027-01-01 @ `3400a08` (body `sha256:72975e4b7474`)
+- **Findings:** 2 critical, 5 warning, 1 note — all resolved
+  - `critical` (#1): `presentation.py:cmd_build_image` and `.github/workflows/presentation-marp.yml` use build context `./tools/presentation/engines/marp`, which would break `COPY deck_structure.py`; amended Sections 4.2 and 6 (Phases 1–2) to align build context to `tools/presentation/` and include `.github/workflows/presentation-marp.yml` in files to touch.
+  - `critical` (#2): `build_mermaid_config()` relied on hardcoded `DARK_THEMES`, causing custom `[themes] dark` CSS themes to receive light Mermaid palettes; amended Sections 4.2 and 6 (Phase 1) to pass explicit `is_dark: bool` from `resolve_theme_variants()` into `stitch_deck()` and `build_mermaid_config()`.
+  - `warning` (#3): Auto-selecting `--theme all` in `action_preview()` could break `deepdive.py --formats mp4` reading `.cache/presentation/<doc>/slides/manifest.json`, and `cmd_check --static-only` needed `--theme` forwarding; amended Sections 4.2 and 6 (Phase 1) to keep `slides/` synced to the primary theme and forward `--theme` on `--static-only`.
+  - `warning` (#4): Single shared `inputs_hash` and `out_path.is_file()` in `action_build()` would mis-handle dual-theme `slidecast` bundles alongside `pdf`/`html`; amended Sections 4.2 and 6 (Phase 2) to use per-format `theme_css_list` hashing and check `slidecast.json`.
+  - `warning` (#5): `deepdive/common.py:lint_script()` has three `"mp4" in cfg.formats` guards; amended Sections 4.4 and 6 (Phase 3) to update all three guards for `"slidecast"` and validate slide cues against `slidecast.json` with preview manifest fallback.
+  - `warning` (#6): Locked `.m4a` muxing format to `-f mp4` and defined `audio.duration_ms = int(round(cur_time * 1000))` so `timeline[-1]["end_ms"] == audio["duration_ms"]`.
+  - `warning` (#7): Explicitly recorded triggered `WORKFLOW.md` High-Risk Categories (`public API or public interface`, `deployment configuration or infrastructure`) in Section 6.
+  - `note` (#8): Added `--formats` help-string updates and clarified dynamic IHDR `width`/`height` extraction in Sections 4.1, 4.2, and 4.4.

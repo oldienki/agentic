@@ -737,6 +737,25 @@ class TestSlidecastBuildAndDockerContext(unittest.TestCase):
         self.assertEqual(len(captured), 1)
         self.assertEqual(Path(captured[0][-1]).resolve(), cli.SCRIPT_DIR.resolve())
 
+    def test_convert_png_to_webp_timeout_raises_clear_error(self) -> None:
+        import subprocess
+        from unittest import mock
+
+        src_png = self.repo / "in.png"
+        dst_webp = self.repo / "out.webp"
+        src_png.write_bytes(_make_png_header(1600, 900))
+        with (
+            mock.patch.object(runner.shutil, "which", return_value="/usr/bin/cwebp"),
+            mock.patch.object(
+                runner.subprocess,
+                "run",
+                side_effect=subprocess.TimeoutExpired(["cwebp"], runner.CWEBP_TIMEOUT_SECS),
+            ),
+        ):
+            with self.assertRaises(RuntimeError) as ctx:
+                runner.convert_png_to_webp(src_png, dst_webp)
+        self.assertIn("timed out", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

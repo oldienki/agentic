@@ -1038,7 +1038,7 @@ def assemble_slidecast(
     if not merged:
         raise RuntimeError("No slide cues available for slidecast assembly")
 
-    total_duration_ms = max(1, int(round(total_duration_secs * 1000)))
+    total_duration_ms = max(len(merged), int(round(total_duration_secs * 1000)))
 
     # Build monotonic integer-ms timeline whose final end_ms matches total_duration_ms
     timeline: list[dict[str, Any]] = []
@@ -1046,12 +1046,12 @@ def assemble_slidecast(
     prev_end_ms = 0
     for idx, (slide_id, chapter_idx, dur) in enumerate(merged):
         cum_secs += dur
-        if idx == len(merged) - 1:
-            end_ms = total_duration_ms
+        remaining_after = len(merged) - 1 - idx
+        if remaining_after == 0:
+            end_ms = max(prev_end_ms + 1, total_duration_ms)
         else:
-            end_ms = max(prev_end_ms + 1, min(total_duration_ms - 1, int(round(cum_secs * 1000))))
-        if end_ms <= prev_end_ms:
-            continue
+            max_allowed = total_duration_ms - remaining_after
+            end_ms = max(prev_end_ms + 1, min(max_allowed, int(round(cum_secs * 1000))))
         timeline.append(
             {
                 "start_ms": prev_end_ms,
@@ -1061,8 +1061,7 @@ def assemble_slidecast(
             }
         )
         prev_end_ms = end_ms
-    if timeline:
-        timeline[-1]["end_ms"] = total_duration_ms
+    total_duration_ms = timeline[-1]["end_ms"]
 
     # Map each chapter index to its first active slide_id
     first_slide_by_chapter: dict[int, str] = {}

@@ -41,6 +41,7 @@ from deck_structure import (  # pylint: disable=wrong-import-position
 
 RUNNER_VERSION = "1.2.0"
 SLIDECAST_SCHEMA_VERSION = 1
+CWEBP_TIMEOUT_SECS = 60
 BUILTIN_THEMES_DIR = SCRIPT_DIR / "themes"
 CHECK_OVERFLOW_SCRIPT = SCRIPT_DIR / "check_overflow.mjs"
 
@@ -1013,11 +1014,17 @@ def convert_png_to_webp(src_png: Path, dst_webp: Path) -> None:
     if not cwebp:
         raise RuntimeError("'cwebp' binary not found in PATH (install Debian package 'webp')")
     dst_webp.parent.mkdir(parents=True, exist_ok=True)
-    res = subprocess.run(
-        [cwebp, "-quiet", "-q", "90", "-sharp_yuv", str(src_png), "-o", str(dst_webp)],
-        text=True,
-        capture_output=True,
-    )
+    try:
+        res = subprocess.run(
+            [cwebp, "-quiet", "-q", "90", "-sharp_yuv", str(src_png), "-o", str(dst_webp)],
+            text=True,
+            capture_output=True,
+            timeout=CWEBP_TIMEOUT_SECS,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(
+            f"cwebp timed out after {CWEBP_TIMEOUT_SECS}s for {src_png.name}"
+        ) from exc
     if res.returncode != 0 or not dst_webp.is_file():
         raise RuntimeError(
             f"cwebp failed for {src_png.name} (exit {res.returncode}):\n{res.stderr or res.stdout}"
@@ -1393,9 +1400,15 @@ def action_preview(
     primary_slot = "dark" if primary_is_dark else "light"
     primary_src = rendered_dirs.get(primary_slot) or next(iter(rendered_dirs.values()))
     canonical_dir = doc_cache / f"slides{suffix}"
-    if canonical_dir.exists():
-        shutil.rmtree(canonical_dir)
-    shutil.copytree(primary_src, canonical_dir)
+    staged_canonical = canonical_dir.with_name(f".{canonical_dir.name}.{os.getpid()}.tmp")
+    if staged_canonical.exists():
+        shutil.rmtree(staged_canonical)
+    try:
+        shutil.copytree(primary_src, staged_canonical)
+        atomic_replace_dir(staged_canonical, canonical_dir)
+    finally:
+        if staged_canonical.exists():
+            shutil.rmtree(staged_canonical)
     return 0
 
 

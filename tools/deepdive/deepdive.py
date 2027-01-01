@@ -140,8 +140,17 @@ def read_manifest_formats(manifest_path: Path) -> list[str]:
     return [str(dd.get("format", "mp3")).lower()]
 
 
+def _validate_presentation_name(presentation_name: str) -> None:
+    if not SLUG_RE.match(presentation_name):
+        sys.exit(
+            f"[error] Invalid presentation name '{presentation_name}' in DeepDive.toml. "
+            "Use letters, digits, '.', '_' or '-' starting with an alphanumeric character."
+        )
+
+
 def ensure_presentation_slides(project_root: Path, presentation_name: str) -> None:
     """Ensure slide PNGs + manifest.json are rendered and fresh for a linked presentation."""
+    _validate_presentation_name(presentation_name)
     pres_src = project_root / "docs" / "presentations" / "src" / presentation_name
     if not (pres_src / "Presentation.toml").is_file():
         sys.exit(
@@ -182,6 +191,7 @@ def ensure_presentation_slides(project_root: Path, presentation_name: str) -> No
 
 def ensure_presentation_slidecast(project_root: Path, presentation_name: str) -> None:
     """Ensure a dual-theme slidecast bundle is built and fresh for a linked presentation."""
+    _validate_presentation_name(presentation_name)
     pres_src = project_root / "docs" / "presentations" / "src" / presentation_name
     if not (pres_src / "Presentation.toml").is_file():
         sys.exit(

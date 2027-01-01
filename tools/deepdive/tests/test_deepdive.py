@@ -532,6 +532,49 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
             self.assertIn("build", cmd)
             self.assertIn("slidecast", cmd)
 
+        # Reject option-injection and path-traversal presentation names
+        with self.assertRaises(SystemExit):
+            cli.ensure_presentation_slidecast(self.repo, "--force")
+        with self.assertRaises(SystemExit):
+            cli.ensure_presentation_slidecast(self.repo, "../escape")
+        with self.assertRaises(SystemExit):
+            cli.ensure_presentation_slides(self.repo, "../escape")
+
+    def test_assemble_slidecast_sub_millisecond_timeline_remains_monotonic(self) -> None:
+        import json
+        from unittest import mock
+
+        cfg = common.parse_manifest(self.dd_src / "DeepDive.toml")
+        _, src_manifest = common.load_slidecast_manifest(self.repo, "arch")
+        out_bundle = self.repo / "output" / "deepdives" / "tiny.slidecast"
+        wav = self.repo / "tiny.wav"
+        common.write_silence_wav(wav, 1)
+
+        def fake_audio(_clips, dst: Path, _fmt: str, **_kwargs) -> None:
+            dst.write_bytes(b"M4A")
+
+        with mock.patch.object(common, "assemble_audio", side_effect=fake_audio):
+            common.assemble_slidecast(
+                cfg=cfg,
+                engine_name="kokoro",
+                source_bundle_dir=self.src_bundle,
+                source_manifest=src_manifest,
+                clip_paths=[wav],
+                slide_id_cues=[("title", 1, 0.0002), ("intro.md#1", 1, 0.0002), ("title", 1, 0.0002)],
+                chapters=[("intro.md", "Apertura", 0, 1)],
+                subtitles=[(0.0, 0.001, "Alex", "Hi")],
+                total_duration_secs=0.0006,
+                output_dir=out_bundle,
+                normalize_loudness=False,
+                metadata={},
+            )
+        data = json.loads((out_bundle / "slidecast.json").read_text(encoding="utf-8"))
+        tl = data["timeline"]
+        self.assertEqual(len(tl), 3)
+        for entry in tl:
+            self.assertLess(entry["start_ms"], entry["end_ms"])
+        self.assertEqual(tl[-1]["end_ms"], data["audio"]["duration_ms"])
+
 
 if __name__ == "__main__":
     unittest.main()

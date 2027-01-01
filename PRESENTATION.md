@@ -245,6 +245,10 @@ When `"slidecast"` is included in `presentation.formats` (or passed via `build -
   ```bash
   python3 agentic/tools/presentation/presentation.py check-parity <master> <loc-1> <loc-2> --strict
   ```
+* **Single-file multi-language packing & standalone HTML previewer:** Merge 1–3 built slidecast bundles into one portable `slidecast-pack` v1 JSON file (`<name>.slidecast.json`) plus a zero-server `<name>.preview.html` viewer (works directly over `file://` in Blog `736px`, Presentation, and Grid layouts with `#lang=...&theme=...&layout=...&slide=...` URL state for human and AI visual QA):
+  ```bash
+  python3 agentic/tools/presentation/presentation.py pack <master> <loc-1> <loc-2> --name <pack-id>
+  ```
 
 ---
 
@@ -261,6 +265,7 @@ All commands run from the host project root using `python3 agentic/tools/present
 | `check-parity <master> <loc...> [--variant v] [--strict]` | Verify 1:1 slide ID, segment, and chapter parity across localized decks (host-only, no Docker) |
 | `preview <doc-name> [--segment f] [--variant v] [--theme default\|light\|dark\|all]` | Render slide PNGs into `.cache/presentation/<doc-name>/` |
 | `build <doc-name> [--variant v] [--formats pdf,html,pptx,slidecast] [--force]` | Build final outputs into `docs/presentations/` and `output/slidecasts/` (`--all` builds all decks) |
+| `pack <target...> [--name id] [--default-lang lang] [--out path] [--no-viewer]` | Pack 1–N built slidecast bundles into one `.slidecast.json` + standalone `.preview.html` viewer (host-only, no Docker) |
 | `watch <doc-name> [--port 8080]` | Run local live-reload preview server for human editing |
 
 To register all `agentic/skills/` (including `presentation`) in `agy` and Claude Code, run `just -f agentic/Justfile link-skills` (or `python3 agentic/scripts/link-skills.py --workspace .`).

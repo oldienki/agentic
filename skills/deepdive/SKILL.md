@@ -1,11 +1,12 @@
 ---
 name: deepdive
 description: >-
-  Create, lint, preview, and synthesize NotebookLM-style two-host technical audio,
-  slide-synchronized video (MP4), and dual-theme narrated slidecast bundles locally using
-  Dockerized ONNX TTS engines (Kokoro for English/Spanish, Piper for Russian/English) from project
-  docs, codebase facts, and presentations. Use when the user asks for an audio deep dive, podcast
-  walkthrough, spoken overview, slidecast, or narrated slide video under docs/deepdives/.
+  Create, lint, preview, synthesize, and pack NotebookLM-style two-host technical audio,
+  slide-synchronized video (MP4), and dual-theme narrated slidecast bundles (plus standalone HTML
+  previewers) locally using Dockerized ONNX TTS engines (Kokoro for English/Spanish, Piper for
+  Russian/English) from project docs, codebase facts, and presentations. Use when the user asks for
+  an audio deep dive, podcast walkthrough, spoken overview, slidecast, or narrated slide video
+  under docs/deepdives/.
 ---
 
 # Technical Audio & Slide-Video Deep Dive Skill

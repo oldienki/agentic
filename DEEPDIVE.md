@@ -228,8 +228,12 @@ python3 agentic/tools/deepdive/deepdive.py build <slug>
 
 Verify:
 1. `check <slug> --strict` exits with `0` errors and `0` warnings.
-2. Every requested format (`output/deepdives/<slug>.mp3` / `.mp4`) exists and plays cleanly; for `mp4`, confirm streams (`h264`, `aac` 48 kHz, `mov_text` subtitles), chapters, and sampled slide transitions match the narration.
+2. Every requested format (`output/deepdives/<slug>.mp3` / `.mp4` / `.slidecast`) exists and plays cleanly; for `mp4`, confirm streams (`h264`, `aac` 48 kHz, `mov_text` subtitles), chapters, and sampled slide transitions match the narration.
 3. Re-running `build <slug>` without edits reports `[up-to-date]`.
+4. To package 1–3 localized `slidecast` bundles into a single portable `.slidecast.json` (+ sibling `<name>.<lang>.m4a` and standalone `<name>.preview.html` viewer in Blog/Presentation/Grid layouts), run:
+   ```bash
+   python3 agentic/tools/deepdive/deepdive.py pack <slug-ru> <slug-en> <slug-es> --name <pack-id>
+   ```
 
 ---
 
@@ -245,6 +249,7 @@ All commands run from the host project root using `python3 agentic/tools/deepdiv
 | `check <slug> [--segment f] [--strict]` | Host-only static lint (speakers, duration, slide refs, slide pacing, unpronounceable tokens) |
 | `preview <slug> [--segment f] [--formats mp3,mp4,slidecast]` | Synthesize preview MP3, MP4, or slidecast into `.cache/deepdive/<slug>/` |
 | `build <slug> [--formats mp3,opus,wav,mp4,slidecast] [--force]` | Synthesize final normalized outputs into `output/deepdives/` (`--all` builds all) |
+| `pack <target...> [--name id] [--default-lang lang] [--out path] [--no-viewer]` | Pack 1–N built narrated slidecast bundles into one `.slidecast.json` + `.m4a` + standalone `.preview.html` viewer (host-only, no Docker) |
 
 ---
 

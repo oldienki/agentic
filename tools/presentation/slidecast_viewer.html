@@ -1,0 +1,1323 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Slidecast Preview Viewer</title>
+  <style>
+    :root,
+    [data-theme="light"] {
+      --background: #fdfdfd;
+      --foreground: #282728;
+      --accent: #006cac;
+      --accent-foreground: #ffffff;
+      --muted: #e6e6e6;
+      --muted-foreground: #6b7280;
+      --border: #ece9e9;
+      --surface: #f5f6f8;
+      --font-app: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    [data-theme="dark"] {
+      --background: #212737;
+      --foreground: #eaedf3;
+      --accent: #33e066;
+      --accent-foreground: #212737;
+      --muted: #343f60;
+      --muted-foreground: #afb9ca;
+      --border: #1f7a3d;
+      --surface: #181d2b;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: var(--font-app);
+      min-height: 100vh;
+    }
+
+    .qa-bar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem 0.75rem;
+      padding: 0.55rem 1rem;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    .qa-title {
+      font-weight: 700;
+      color: var(--accent);
+      margin-right: 0.25rem;
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .qa-meta {
+      color: var(--muted-foreground);
+      font-size: 11px;
+    }
+
+    .qa-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 2px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--background);
+    }
+
+    .qa-group label {
+      font-size: 11px;
+      color: var(--muted-foreground);
+      padding: 0 0.35rem;
+    }
+
+    .qa-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--foreground);
+      font: inherit;
+      font-size: 12px;
+      padding: 0.25rem 0.55rem;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .qa-btn:hover {
+      background: var(--muted);
+    }
+
+    .qa-btn[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--accent-foreground);
+      font-weight: 600;
+    }
+
+    .qa-spacer {
+      flex: 1 1 auto;
+    }
+
+    .qa-select {
+      background: var(--background);
+      color: var(--foreground);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 0.2rem 0.4rem;
+      font: inherit;
+      font-size: 12px;
+    }
+
+    .workspace {
+      width: 100%;
+    }
+
+    /* Blog layout: mimics SysNotes max-w-3xl (736px) centered post column */
+    .workspace[data-layout="blog"] {
+      max-width: 768px;
+      margin: 0 auto;
+      padding: 1.5rem 1rem 3rem;
+    }
+
+    .blog-context {
+      display: none;
+      margin-bottom: 1.25rem;
+    }
+
+    .workspace[data-layout="blog"] .blog-context {
+      display: block;
+    }
+
+    .blog-context h1 {
+      margin: 0 0 0.35rem;
+      font-size: 1.5rem;
+      color: var(--accent);
+    }
+
+    .blog-context p {
+      margin: 0;
+      font-size: 0.875rem;
+      line-height: 1.6;
+      color: var(--muted-foreground);
+    }
+
+    .blog-prose-after {
+      display: none;
+      margin-top: 1.25rem;
+      font-size: 0.875rem;
+      line-height: 1.65;
+      color: var(--muted-foreground);
+      border-top: 1px dashed var(--border);
+      padding-top: 1rem;
+    }
+
+    .workspace[data-layout="blog"] .blog-prose-after {
+      display: block;
+    }
+
+    /* Presentation layout: full-viewport stage */
+    .workspace[data-layout="presentation"] {
+      max-width: 100%;
+      padding: 0.75rem 1rem 1rem;
+      min-height: calc(100vh - 46px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .workspace[data-layout="presentation"] #player-host {
+      width: min(100%, calc((100vh - 135px) * 16 / 9));
+    }
+
+    /* Grid layout: contact sheet of all slides */
+    .workspace[data-layout="grid"] {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 1rem;
+    }
+
+    .workspace[data-layout="grid"] #player-host {
+      display: none;
+    }
+
+    #grid-host {
+      display: none;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 1rem;
+    }
+
+    .workspace[data-layout="grid"] #grid-host {
+      display: grid;
+    }
+
+    .dropzone {
+      max-width: 640px;
+      margin: 4rem auto;
+      padding: 2.5rem 2rem;
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      text-align: center;
+      background: var(--surface);
+    }
+
+    .dropzone h2 {
+      margin: 0 0 0.5rem;
+      color: var(--accent);
+      font-size: 1.15rem;
+    }
+
+    .dropzone p {
+      margin: 0 0 1.25rem;
+      color: var(--muted-foreground);
+      font-size: 0.875rem;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .drag-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.55);
+      color: #fff;
+      font-size: 1.25rem;
+      font-weight: 700;
+      pointer-events: none;
+    }
+
+    .drag-overlay.active {
+      display: flex;
+    }
+
+    .error-banner {
+      max-width: 736px;
+      margin: 1rem auto;
+      padding: 0.75rem 1rem;
+      border: 1px solid #ef4444;
+      border-radius: 6px;
+      background: rgba(239, 68, 68, 0.12);
+      color: var(--foreground);
+      font-size: 0.875rem;
+    }
+  </style>
+</head>
+<body>
+  <header class="qa-bar" id="qa-bar">
+    <span class="qa-title" id="qa-title">Slidecast Viewer</span>
+    <span class="qa-meta" id="qa-meta"></span>
+
+    <div class="qa-group" id="lang-group" role="group" aria-label="Slidecast language"></div>
+
+    <div class="qa-group" role="group" aria-label="Color theme">
+      <button type="button" class="qa-btn" id="btn-theme-light" aria-pressed="true">Light</button>
+      <button type="button" class="qa-btn" id="btn-theme-dark" aria-pressed="false">Dark</button>
+    </div>
+
+    <div class="qa-group" role="group" aria-label="Layout mode">
+      <button type="button" class="qa-btn" id="btn-layout-blog" aria-pressed="true">Blog</button>
+      <button type="button" class="qa-btn" id="btn-layout-presentation" aria-pressed="false">Presentation</button>
+      <button type="button" class="qa-btn" id="btn-layout-grid" aria-pressed="false">Grid</button>
+    </div>
+
+    <div class="qa-group" id="page-locale-group" title="Simulate host blog post locale to test auto-CC behavior">
+      <label for="page-locale-select">Post:</label>
+      <select id="page-locale-select" class="qa-select" aria-label="Simulated post locale">
+        <option value="auto">match</option>
+        <option value="ru">ru</option>
+        <option value="en">en</option>
+        <option value="es">es</option>
+      </select>
+    </div>
+
+    <span class="qa-spacer"></span>
+
+    <button type="button" class="qa-btn" id="btn-open-file" style="border-color: var(--border);">Open .json</button>
+    <input type="file" id="file-input" accept=".json,application/json" class="hidden" />
+  </header>
+
+  <div id="error-banner" class="error-banner hidden" role="alert"></div>
+
+  <div id="dropzone" class="dropzone hidden">
+    <h2>Open a Slidecast Pack (.slidecast.json)</h2>
+    <p>Drop a <code>*.slidecast.json</code> file here, pass <code>?src=path/to/deck.slidecast.json</code> over HTTP, or choose a file.</p>
+    <button type="button" class="qa-btn" id="btn-dropzone-open" aria-pressed="true">Choose .slidecast.json</button>
+  </div>
+
+  <main class="workspace" id="workspace" data-layout="blog">
+    <section class="blog-context" aria-label="Simulated blog article context">
+      <h1 id="blog-heading">Slidecast Preview in Blog Layout</h1>
+      <p id="blog-lead">Article column width: 736px (max-w-3xl). Switch language, theme, and Blog/Presentation/Grid layouts in the toolbar above.</p>
+    </section>
+
+    <div id="player-host"></div>
+    <div id="grid-host"></div>
+
+    <p class="blog-prose-after">
+      Trailing article text below the embedded player verifies spacing and dropdown subtitle overlay behavior without obscuring slides or content flow.
+    </p>
+  </main>
+
+  <div class="drag-overlay" id="drag-overlay">Drop .slidecast.json to preview</div>
+
+  <!--SLIDECAST_DATA_PLACEHOLDER-->
+
+  <script>
+  (() => {
+    "use strict";
+
+    const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2];
+
+    const state = {
+      pack: null,
+      lang: "",
+      theme: "light",
+      layout: "blog",
+      slideIndex: 0,
+      ccEnabled: false,
+      ccExplicit: false,
+      notesOpen: false,
+      simulatedPostLang: "auto",
+      speedIndex: 1,
+      playing: false,
+      vttCues: [],
+      audioUrl: "",
+    };
+
+    const els = {
+      html: document.documentElement,
+      qaTitle: document.getElementById("qa-title"),
+      qaMeta: document.getElementById("qa-meta"),
+      langGroup: document.getElementById("lang-group"),
+      btnThemeLight: document.getElementById("btn-theme-light"),
+      btnThemeDark: document.getElementById("btn-theme-dark"),
+      btnLayoutBlog: document.getElementById("btn-layout-blog"),
+      btnLayoutPres: document.getElementById("btn-layout-presentation"),
+      btnLayoutGrid: document.getElementById("btn-layout-grid"),
+      pageLocaleSelect: document.getElementById("page-locale-select"),
+      btnOpenFile: document.getElementById("btn-open-file"),
+      btnDropzoneOpen: document.getElementById("btn-dropzone-open"),
+      fileInput: document.getElementById("file-input"),
+      dropzone: document.getElementById("dropzone"),
+      workspace: document.getElementById("workspace"),
+      blogHeading: document.getElementById("blog-heading"),
+      playerHost: document.getElementById("player-host"),
+      gridHost: document.getElementById("grid-host"),
+      dragOverlay: document.getElementById("drag-overlay"),
+      errorBanner: document.getElementById("error-banner"),
+    };
+
+    // Shadow DOM root for isolated player & SVG rendering
+    const playerShadow = els.playerHost.attachShadow({ mode: "open" });
+    playerShadow.innerHTML = `
+      <style>
+        :host {
+          display: block;
+          width: 100%;
+          color: var(--foreground);
+          font-family: var(--font-app);
+        }
+        .player {
+          border: 1px solid var(--border);
+          border-radius: 8px;
+          overflow: hidden;
+          background: var(--surface);
+        }
+        .stage-wrap {
+          position: relative;
+          width: 100%;
+          aspect-ratio: var(--aspect-ratio, 16 / 9);
+          background: var(--background);
+          overflow: hidden;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .stage {
+          width: 100%;
+          height: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .stage svg {
+          width: 100%;
+          height: 100%;
+          display: block;
+        }
+        .stage img {
+          width: 100%;
+          height: 100%;
+          object-fit: contain;
+          display: block;
+        }
+        /* Presentation-mode multi-line subtitle overlay inside stage */
+        .sub-overlay {
+          display: none;
+          position: absolute;
+          left: 5%;
+          right: 5%;
+          bottom: 4%;
+          padding: 0.55rem 0.9rem;
+          border-radius: 8px;
+          background: rgba(15, 20, 32, 0.84);
+          color: #f8fafc;
+          font-family: var(--font-sans);
+          font-size: clamp(14px, 1.8vw, 22px);
+          line-height: 1.4;
+          text-align: center;
+          max-height: 4.9em;
+          overflow: hidden;
+          box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+        }
+        .player[data-layout="presentation"] .sub-overlay.visible {
+          display: block;
+        }
+        .controls {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 0.4rem;
+          padding: 0.5rem 0.65rem;
+          border-top: 1px solid var(--border);
+          background: var(--surface);
+          font-size: 12px;
+        }
+        .progress-row {
+          display: none;
+          width: 100%;
+          align-items: center;
+          gap: 0.5rem;
+          padding: 0.45rem 0.65rem 0;
+          border-top: 1px solid var(--border);
+          background: var(--surface);
+          font-size: 11px;
+        }
+        .progress-row.visible {
+          display: flex;
+        }
+        .progress-track {
+          position: relative;
+          flex: 1 1 auto;
+          display: flex;
+          align-items: center;
+        }
+        .progress-range {
+          width: 100%;
+          accent-color: var(--accent);
+          cursor: pointer;
+          margin: 0;
+        }
+        .chapter-ticks {
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+        }
+        .chapter-tick {
+          position: absolute;
+          top: 50%;
+          width: 2px;
+          height: 10px;
+          transform: translate(-50%, -50%);
+          background: var(--foreground);
+          opacity: 0.45;
+        }
+        .ctrl-btn {
+          appearance: none;
+          border: 1px solid var(--border);
+          background: var(--background);
+          color: var(--foreground);
+          font: inherit;
+          font-size: 12px;
+          padding: 0.25rem 0.55rem;
+          border-radius: 5px;
+          cursor: pointer;
+        }
+        .ctrl-btn:hover:not(:disabled) {
+          border-color: var(--accent);
+          color: var(--accent);
+        }
+        .ctrl-btn:disabled {
+          opacity: 0.45;
+          cursor: default;
+        }
+        .ctrl-btn[aria-pressed="true"] {
+          background: var(--accent);
+          color: var(--accent-foreground);
+          border-color: var(--accent);
+          font-weight: 600;
+        }
+        .counter {
+          min-width: 3.5rem;
+          text-align: center;
+          color: var(--muted-foreground);
+        }
+        .chapter-select {
+          max-width: 220px;
+          background: var(--background);
+          color: var(--foreground);
+          border: 1px solid var(--border);
+          border-radius: 5px;
+          padding: 0.25rem 0.4rem;
+          font: inherit;
+          font-size: 12px;
+        }
+        .spacer {
+          flex: 1 1 auto;
+        }
+        /* Blog-mode collapsible dropdown subtitle drawer BELOW the presentation */
+        .sub-drawer {
+          display: none;
+          border-top: 1px solid var(--border);
+          background: var(--background);
+          padding: 0.65rem 0.85rem;
+          font-family: var(--font-sans);
+          font-size: 14px;
+          line-height: 1.5;
+          color: var(--foreground);
+        }
+        .player[data-layout="blog"] .sub-drawer.visible {
+          display: block;
+        }
+        .sub-speaker {
+          display: inline-block;
+          margin-right: 0.45rem;
+          padding: 0.05rem 0.45rem;
+          border-radius: 4px;
+          background: var(--muted);
+          color: var(--accent);
+          font-family: var(--font-app);
+          font-size: 11px;
+          font-weight: 700;
+        }
+        .sub-empty {
+          color: var(--muted-foreground);
+          font-style: italic;
+        }
+        .notes-drawer {
+          display: none;
+          border-top: 1px dashed var(--border);
+          background: var(--background);
+          padding: 0.65rem 0.85rem;
+          font-size: 12px;
+          line-height: 1.55;
+          color: var(--muted-foreground);
+          white-space: pre-wrap;
+        }
+        .notes-drawer.visible {
+          display: block;
+        }
+        .hidden {
+          display: none !important;
+        }
+      </style>
+      <div class="player" id="p-root" data-layout="blog">
+        <div class="stage-wrap" id="p-stage-wrap">
+          <div class="stage" id="p-stage" aria-live="polite"></div>
+          <div class="sub-overlay" id="p-sub-overlay" aria-live="polite"></div>
+        </div>
+        <div class="progress-row" id="p-progress-row">
+          <span id="p-time-cur">00:00</span>
+          <div class="progress-track">
+            <input type="range" min="0" max="1000" value="0" class="progress-range" id="p-progress" aria-label="Seek timeline" />
+            <div class="chapter-ticks" id="p-ticks"></div>
+          </div>
+          <span id="p-time-dur">00:00</span>
+        </div>
+        <div class="controls">
+          <button type="button" class="ctrl-btn hidden" id="p-play" aria-label="Play or pause">Play</button>
+          <button type="button" class="ctrl-btn" id="p-prev" aria-label="Previous slide">&larr;</button>
+          <span class="counter" id="p-counter">1 / 1</span>
+          <button type="button" class="ctrl-btn" id="p-next" aria-label="Next slide">&rarr;</button>
+          <select class="chapter-select hidden" id="p-chapters" aria-label="Jump to chapter"></select>
+          <span class="spacer"></span>
+          <button type="button" class="ctrl-btn hidden" id="p-speed" aria-label="Playback speed">1x</button>
+          <button type="button" class="ctrl-btn hidden" id="p-cc" aria-pressed="false" aria-label="Toggle subtitles">CC</button>
+          <button type="button" class="ctrl-btn" id="p-notes-btn" aria-pressed="false" aria-label="Toggle speaker notes">Notes</button>
+          <button type="button" class="ctrl-btn" id="p-fs" aria-label="Fullscreen">Fullscreen</button>
+        </div>
+        <div class="sub-drawer" id="p-sub-drawer" aria-live="polite"></div>
+        <div class="notes-drawer" id="p-notes-drawer"></div>
+        <audio id="p-audio" preload="metadata"></audio>
+      </div>
+    `;
+
+    const pEls = {
+      root: playerShadow.getElementById("p-root"),
+      stageWrap: playerShadow.getElementById("p-stage-wrap"),
+      stage: playerShadow.getElementById("p-stage"),
+      subOverlay: playerShadow.getElementById("p-sub-overlay"),
+      subDrawer: playerShadow.getElementById("p-sub-drawer"),
+      notesDrawer: playerShadow.getElementById("p-notes-drawer"),
+      progressRow: playerShadow.getElementById("p-progress-row"),
+      progress: playerShadow.getElementById("p-progress"),
+      ticks: playerShadow.getElementById("p-ticks"),
+      timeCur: playerShadow.getElementById("p-time-cur"),
+      timeDur: playerShadow.getElementById("p-time-dur"),
+      btnPlay: playerShadow.getElementById("p-play"),
+      btnPrev: playerShadow.getElementById("p-prev"),
+      btnNext: playerShadow.getElementById("p-next"),
+      counter: playerShadow.getElementById("p-counter"),
+      chapters: playerShadow.getElementById("p-chapters"),
+      btnSpeed: playerShadow.getElementById("p-speed"),
+      btnCc: playerShadow.getElementById("p-cc"),
+      btnNotes: playerShadow.getElementById("p-notes-btn"),
+      btnFs: playerShadow.getElementById("p-fs"),
+      audio: playerShadow.getElementById("p-audio"),
+    };
+
+    function showError(msg) {
+      if (!msg) {
+        els.errorBanner.classList.add("hidden");
+        els.errorBanner.textContent = "";
+        return;
+      }
+      els.errorBanner.textContent = msg;
+      els.errorBanner.classList.remove("hidden");
+    }
+
+    function formatTime(ms) {
+      const totalSec = Math.max(0, Math.floor((ms || 0) / 1000));
+      const m = Math.floor(totalSec / 60);
+      const s = totalSec % 60;
+      return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+    }
+
+    function parseVttTimestamp(raw) {
+      const cleaned = raw.trim().replace(",", ".");
+      const parts = cleaned.split(":");
+      if (parts.length < 2 || parts.length > 3) return null;
+      const secParts = parts[parts.length - 1].split(".");
+      const sec = Number(secParts[0]);
+      const ms = Number((secParts[1] || "0").padEnd(3, "0").slice(0, 3));
+      const min = Number(parts[parts.length - 2]);
+      const hr = parts.length === 3 ? Number(parts[0]) : 0;
+      if ([hr, min, sec, ms].some(Number.isNaN)) return null;
+      return ((hr * 3600 + min * 60 + sec) * 1000) + ms;
+    }
+
+    function parseVtt(text) {
+      if (!text || typeof text !== "string") return [];
+      const blocks = text.replace(/\r\n/g, "\n").split(/\n\n+/);
+      const cues = [];
+      for (const block of blocks) {
+        const lines = block.trim().split("\n");
+        let tsIdx = -1;
+        for (let i = 0; i < lines.length; i++) {
+          if (lines[i].includes("-->")) {
+            tsIdx = i;
+            break;
+          }
+        }
+        if (tsIdx === -1) continue;
+        const [rawStart, rawEnd] = lines[tsIdx].split("-->");
+        const startMs = parseVttTimestamp(rawStart || "");
+        const endMs = parseVttTimestamp((rawEnd || "").trim().split(/\s+/)[0] || "");
+        if (startMs === null || endMs === null) continue;
+        const body = lines.slice(tsIdx + 1).join("\n").trim();
+        let speaker = "";
+        let cleanText = body;
+        const voiceMatch = /^<v\s+([^>]+)>([\s\S]*)$/i.exec(body);
+        if (voiceMatch) {
+          speaker = voiceMatch[1].trim();
+          cleanText = voiceMatch[2].replace(/<\/v>/gi, "").trim();
+        }
+        cues.push({ startMs, endMs, speaker, text: cleanText });
+      }
+      return cues;
+    }
+
+    function sanitizeSvgNode(svgMarkup) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(svgMarkup, "image/svg+xml");
+      const svg = doc.documentElement;
+      if (!svg || svg.nodeName.toLowerCase() !== "svg") return null;
+      svg.querySelectorAll("script").forEach(el => el.remove());
+      return document.importNode(svg, true);
+    }
+
+    function getActiveLangData() {
+      if (!state.pack || !state.pack.langs) return null;
+      return state.pack.langs[state.lang] || null;
+    }
+
+    function resolveSubtitleDefault() {
+      if (state.ccExplicit) return;
+      const langData = getActiveLangData();
+      if (!langData || langData.mode !== "deepdive") {
+        state.ccEnabled = false;
+        return;
+      }
+      const postLang = state.simulatedPostLang === "auto" ? state.lang : state.simulatedPostLang;
+      state.ccEnabled = postLang !== state.lang;
+    }
+
+    function activeCueForTime(ms) {
+      for (const cue of state.vttCues) {
+        if (ms >= cue.startMs && ms <= cue.endMs) return cue;
+      }
+      return null;
+    }
+
+    function activeCueForSlide(langData, slideId) {
+      if (!langData || !Array.isArray(langData.timeline)) return null;
+      const tl = langData.timeline.find(t => t.slide_id === slideId);
+      if (!tl) return state.vttCues[0] || null;
+      return (
+        state.vttCues.find(c => c.startMs >= tl.start_ms && c.startMs < tl.end_ms) ||
+        activeCueForTime(tl.start_ms + 50) ||
+        null
+      );
+    }
+
+    function renderSubtitleNodes(container, cue) {
+      container.replaceChildren();
+      if (!cue) {
+        const span = document.createElement("span");
+        span.className = "sub-empty";
+        span.textContent = "Subtitles enabled (no active cue at current timestamp).";
+        container.appendChild(span);
+        return;
+      }
+      if (cue.speaker) {
+        const badge = document.createElement("span");
+        badge.className = "sub-speaker";
+        badge.textContent = cue.speaker;
+        container.appendChild(badge);
+      }
+      const textNode = document.createTextNode(cue.text);
+      container.appendChild(textNode);
+    }
+
+    function updateSubtitles() {
+      const langData = getActiveLangData();
+      const hasSubtitles = Boolean(langData && langData.mode === "deepdive" && state.vttCues.length > 0);
+      pEls.btnCc.classList.toggle("hidden", !hasSubtitles);
+      pEls.btnCc.setAttribute("aria-pressed", String(state.ccEnabled));
+
+      if (!hasSubtitles || !state.ccEnabled) {
+        pEls.subDrawer.classList.remove("visible");
+        pEls.subOverlay.classList.remove("visible");
+        return;
+      }
+
+      const currentMs = Math.round((pEls.audio.currentTime || 0) * 1000);
+      const slide = langData.slides[state.slideIndex];
+      const cue =
+        state.playing || currentMs > 0
+          ? activeCueForTime(currentMs) || activeCueForSlide(langData, slide?.id)
+          : activeCueForSlide(langData, slide?.id);
+
+      renderSubtitleNodes(pEls.subDrawer, cue);
+      renderSubtitleNodes(pEls.subOverlay, cue);
+      pEls.subDrawer.classList.add("visible");
+      pEls.subOverlay.classList.add("visible");
+    }
+
+    function renderSlideStage() {
+      const langData = getActiveLangData();
+      if (!langData) return;
+      const slides = langData.slides || [];
+      if (!slides.length) return;
+      state.slideIndex = Math.max(0, Math.min(slides.length - 1, state.slideIndex));
+      const slide = slides[state.slideIndex];
+
+      pEls.stage.replaceChildren();
+      const themePayload = slide[state.theme] || slide.light || slide.dark || "";
+
+      if (state.pack.slide_format === "svg") {
+        const svgEl = sanitizeSvgNode(themePayload);
+        if (svgEl) {
+          pEls.stage.appendChild(svgEl);
+        }
+      } else {
+        const img = document.createElement("img");
+        img.src = themePayload;
+        img.alt = slide.heading || `Slide ${state.slideIndex + 1}`;
+        pEls.stage.appendChild(img);
+        // Preload next slide for smooth stepping
+        const nextSlide = slides[state.slideIndex + 1];
+        if (nextSlide) {
+          const preload = new Image();
+          preload.src = nextSlide[state.theme] || nextSlide.light || "";
+        }
+      }
+
+      pEls.counter.textContent = `${state.slideIndex + 1} / ${slides.length}`;
+      pEls.btnPrev.disabled = state.slideIndex <= 0;
+      pEls.btnNext.disabled = state.slideIndex >= slides.length - 1;
+
+      const notes = (slide.notes || "").trim();
+      pEls.btnNotes.disabled = !notes;
+      pEls.btnNotes.setAttribute("aria-pressed", String(state.notesOpen && Boolean(notes)));
+      if (state.notesOpen && notes) {
+        pEls.notesDrawer.textContent = notes;
+        pEls.notesDrawer.classList.add("visible");
+      } else {
+        pEls.notesDrawer.classList.remove("visible");
+      }
+
+      if (pEls.chapters.options.length > 0 && slide.chapter_index) {
+        pEls.chapters.value = String(slide.chapter_index);
+      }
+
+      updateSubtitles();
+      syncUrlHash();
+    }
+
+    function renderGrid() {
+      const langData = getActiveLangData();
+      els.gridHost.replaceChildren();
+      if (!langData || state.layout !== "grid") return;
+
+      langData.slides.forEach((slide, idx) => {
+        const card = document.createElement("div");
+        card.style.border = "1px solid var(--border)";
+        card.style.borderRadius = "8px";
+        card.style.overflow = "hidden";
+        card.style.background = "var(--surface)";
+        card.style.cursor = "pointer";
+        card.addEventListener("click", () => {
+          state.slideIndex = idx;
+          setLayout("blog");
+        });
+
+        const preview = document.createElement("div");
+        preview.style.aspectRatio = state.pack.aspect_ratio ? state.pack.aspect_ratio.replace(":", " / ") : "16 / 9";
+        preview.style.background = "var(--background)";
+        const shadow = preview.attachShadow({ mode: "open" });
+        const style = document.createElement("style");
+        style.textContent = ":host{display:block;width:100%;height:100%;} svg,img{width:100%;height:100%;display:block;object-fit:contain;}";
+        shadow.appendChild(style);
+        const payload = slide[state.theme] || slide.light || slide.dark || "";
+        if (state.pack.slide_format === "svg") {
+          const svgNode = sanitizeSvgNode(payload);
+          if (svgNode) shadow.appendChild(svgNode);
+        } else {
+          const img = document.createElement("img");
+          img.src = payload;
+          img.alt = slide.heading || `Slide ${idx + 1}`;
+          shadow.appendChild(img);
+        }
+
+        const caption = document.createElement("div");
+        caption.style.padding = "0.45rem 0.65rem";
+        caption.style.fontSize = "11px";
+        caption.style.display = "flex";
+        caption.style.justifyContent = "space-between";
+        caption.style.gap = "0.5rem";
+        caption.style.borderTop = "1px solid var(--border)";
+        const left = document.createElement("span");
+        left.textContent = `${idx + 1}. ${slide.heading || slide.id}`;
+        const right = document.createElement("span");
+        right.style.color = "var(--muted-foreground)";
+        right.textContent = slide.id;
+        caption.append(left, right);
+
+        card.append(preview, caption);
+        els.gridHost.appendChild(card);
+      });
+    }
+
+    function setupAudioAndChapters(seekSlideId, seekRatio) {
+      const langData = getActiveLangData();
+      if (!langData) return;
+
+      const isDeepDive = langData.mode === "deepdive" && langData.audio && langData.audio.file;
+      pEls.progressRow.classList.toggle("visible", Boolean(isDeepDive));
+      pEls.btnPlay.classList.toggle("hidden", !isDeepDive);
+      pEls.btnSpeed.classList.toggle("hidden", !isDeepDive);
+
+      state.vttCues = isDeepDive ? parseVtt(langData.subtitles_vtt || "") : [];
+      resolveSubtitleDefault();
+
+      // Chapters dropdown
+      pEls.chapters.replaceChildren();
+      const chapters = langData.chapters || [];
+      if (chapters.length > 0) {
+        chapters.forEach(ch => {
+          const opt = document.createElement("option");
+          opt.value = String(ch.index);
+          opt.textContent = `${ch.index}. ${ch.title || ch.id}`;
+          pEls.chapters.appendChild(opt);
+        });
+        pEls.chapters.classList.remove("hidden");
+      } else {
+        pEls.chapters.classList.add("hidden");
+      }
+
+      // Chapter tick marks
+      pEls.ticks.replaceChildren();
+      if (isDeepDive) {
+        const durMs = langData.audio.duration_ms || 0;
+        pEls.timeDur.textContent = formatTime(durMs);
+        pEls.timeCur.textContent = "00:00";
+        if (durMs > 0) {
+          chapters.forEach(ch => {
+            if (typeof ch.start_ms === "number" && ch.start_ms > 0 && ch.start_ms < durMs) {
+              const tick = document.createElement("span");
+              tick.className = "chapter-tick";
+              tick.style.left = `${(ch.start_ms / durMs) * 100}%`;
+              pEls.ticks.appendChild(tick);
+            }
+          });
+        }
+
+        const wasPlaying = state.playing;
+        pEls.audio.pause();
+        pEls.audio.src = langData.audio.file;
+        pEls.audio.playbackRate = SPEED_OPTIONS[state.speedIndex];
+
+        if (seekSlideId && Array.isArray(langData.timeline)) {
+          const cue = langData.timeline.find(t => t.slide_id === seekSlideId);
+          if (cue) {
+            const targetMs = cue.start_ms + (seekRatio || 0) * Math.max(0, cue.end_ms - cue.start_ms);
+            pEls.audio.addEventListener(
+              "loadedmetadata",
+              () => {
+                pEls.audio.currentTime = targetMs / 1000;
+                if (wasPlaying) pEls.audio.play().catch(() => {});
+              },
+              { once: true }
+            );
+          }
+        }
+      } else {
+        pEls.audio.pause();
+        pEls.audio.removeAttribute("src");
+        state.playing = false;
+        pEls.btnPlay.textContent = "Play";
+      }
+    }
+
+    function setTheme(theme) {
+      state.theme = theme === "dark" ? "dark" : "light";
+      els.html.setAttribute("data-theme", state.theme);
+      els.btnThemeLight.setAttribute("aria-pressed", String(state.theme === "light"));
+      els.btnThemeDark.setAttribute("aria-pressed", String(state.theme === "dark"));
+      renderSlideStage();
+      renderGrid();
+    }
+
+    function setLayout(layout) {
+      const normalized = layout === "presentation" || layout === "grid" ? layout : "blog";
+      state.layout = normalized;
+      els.workspace.setAttribute("data-layout", normalized);
+      pEls.root.setAttribute("data-layout", normalized === "presentation" ? "presentation" : "blog");
+      els.btnLayoutBlog.setAttribute("aria-pressed", String(normalized === "blog"));
+      els.btnLayoutPres.setAttribute("aria-pressed", String(normalized === "presentation"));
+      els.btnLayoutGrid.setAttribute("aria-pressed", String(normalized === "grid"));
+      renderSlideStage();
+      renderGrid();
+    }
+
+    function setLang(nextLang) {
+      if (!state.pack || !state.pack.langs[nextLang]) return;
+      const prevData = getActiveLangData();
+      let activeSlideId = null;
+      let relativeRatio = 0;
+      if (prevData) {
+        const curSlide = prevData.slides[state.slideIndex];
+        activeSlideId = curSlide ? curSlide.id : null;
+        if (prevData.mode === "deepdive" && Array.isArray(prevData.timeline)) {
+          const curMs = Math.round((pEls.audio.currentTime || 0) * 1000);
+          const cue = prevData.timeline.find(t => curMs >= t.start_ms && curMs < t.end_ms);
+          if (cue) {
+            activeSlideId = cue.slide_id;
+            relativeRatio = (curMs - cue.start_ms) / Math.max(1, cue.end_ms - cue.start_ms);
+          }
+        }
+      }
+
+      state.lang = nextLang;
+      const nextData = getActiveLangData();
+      if (activeSlideId && nextData) {
+        const idx = nextData.slides.findIndex(s => s.id === activeSlideId);
+        if (idx >= 0) state.slideIndex = idx;
+      }
+
+      els.langGroup.querySelectorAll("button").forEach(btn => {
+        btn.setAttribute("aria-pressed", String(btn.dataset.lang === nextLang));
+      });
+      els.blogHeading.textContent = (nextData && nextData.title) || state.pack.id;
+      setupAudioAndChapters(activeSlideId, relativeRatio);
+      renderSlideStage();
+      renderGrid();
+    }
+
+    function loadPack(pack) {
+      if (!pack || pack.pack_format !== "slidecast-pack" || !pack.langs || typeof pack.langs !== "object") {
+        showError("Invalid slidecast-pack JSON file (expected pack_format: 'slidecast-pack').");
+        return;
+      }
+      showError("");
+      state.pack = pack;
+      els.dropzone.classList.add("hidden");
+      els.workspace.classList.remove("hidden");
+
+      const aspectCss = pack.aspect_ratio ? String(pack.aspect_ratio).replace(":", " / ") : "16 / 9";
+      pEls.stageWrap.style.setProperty("--aspect-ratio", aspectCss);
+
+      const langs = Object.keys(pack.langs);
+      els.langGroup.replaceChildren();
+      langs.forEach(code => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "qa-btn";
+        btn.dataset.lang = code;
+        btn.textContent = code.toUpperCase();
+        btn.addEventListener("click", () => setLang(code));
+        els.langGroup.appendChild(btn);
+      });
+
+      const firstLangData = pack.langs[pack.default_lang] || pack.langs[langs[0]];
+      const slideCount = firstLangData && firstLangData.slides ? firstLangData.slides.length : 0;
+      els.qaTitle.textContent = pack.id || "Slidecast";
+      document.title = `${pack.id || "Slidecast"} — Preview Viewer`;
+      els.qaMeta.textContent = `${String(pack.slide_format || "").toUpperCase()} • ${slideCount} slides • ${langs.join("/")}`;
+
+      applyUrlParams(langs, pack.default_lang || langs[0]);
+    }
+
+    function parseParams() {
+      const search = new URLSearchParams(location.search);
+      const hashStr = location.hash.startsWith("#") ? location.hash.slice(1) : location.hash;
+      const hash = new URLSearchParams(hashStr);
+      const get = k => hash.get(k) ?? search.get(k);
+      return {
+        src: search.get("src"),
+        lang: get("lang"),
+        theme: get("theme"),
+        layout: get("layout"),
+        slide: get("slide"),
+        cc: get("cc"),
+        notes: get("notes"),
+        postLang: get("post"),
+      };
+    }
+
+    function applyUrlParams(langs, fallbackLang) {
+      const params = parseParams();
+      if (params.postLang && ["auto", "ru", "en", "es"].includes(params.postLang)) {
+        state.simulatedPostLang = params.postLang;
+        els.pageLocaleSelect.value = params.postLang;
+      }
+      if (params.cc === "on" || params.cc === "1" || params.cc === "true") {
+        state.ccExplicit = true;
+        state.ccEnabled = true;
+      } else if (params.cc === "off" || params.cc === "0" || params.cc === "false") {
+        state.ccExplicit = true;
+        state.ccEnabled = false;
+      }
+      if (params.notes === "on" || params.notes === "1") {
+        state.notesOpen = true;
+      }
+      if (params.slide && /^\d+$/.test(params.slide)) {
+        state.slideIndex = Math.max(0, Number(params.slide) - 1);
+      }
+
+      const targetLang = params.lang && langs.includes(params.lang) ? params.lang : fallbackLang;
+      setLang(targetLang);
+      setTheme(params.theme === "dark" ? "dark" : "light");
+      setLayout(params.layout || "blog");
+    }
+
+    function syncUrlHash() {
+      if (!state.pack) return;
+      const next = new URLSearchParams();
+      next.set("lang", state.lang);
+      next.set("theme", state.theme);
+      next.set("layout", state.layout);
+      next.set("slide", String(state.slideIndex + 1));
+      if (state.ccExplicit) next.set("cc", state.ccEnabled ? "on" : "off");
+      if (state.notesOpen) next.set("notes", "on");
+      const hash = "#" + next.toString();
+      if (location.hash !== hash) {
+        history.replaceState(null, "", hash);
+      }
+    }
+
+    // Bind toolbar controls
+    els.btnThemeLight.addEventListener("click", () => setTheme("light"));
+    els.btnThemeDark.addEventListener("click", () => setTheme("dark"));
+    els.btnLayoutBlog.addEventListener("click", () => setLayout("blog"));
+    els.btnLayoutPres.addEventListener("click", () => setLayout("presentation"));
+    els.btnLayoutGrid.addEventListener("click", () => setLayout("grid"));
+    els.pageLocaleSelect.addEventListener("change", () => {
+      state.simulatedPostLang = els.pageLocaleSelect.value;
+      state.ccExplicit = false;
+      resolveSubtitleDefault();
+      updateSubtitles();
+    });
+
+    // Bind player controls
+    pEls.btnPrev.addEventListener("click", () => {
+      state.slideIndex = Math.max(0, state.slideIndex - 1);
+      renderSlideStage();
+    });
+    pEls.btnNext.addEventListener("click", () => {
+      const langData = getActiveLangData();
+      if (!langData) return;
+      state.slideIndex = Math.min(langData.slides.length - 1, state.slideIndex + 1);
+      renderSlideStage();
+    });
+    pEls.chapters.addEventListener("change", () => {
+      const langData = getActiveLangData();
+      if (!langData) return;
+      const chIdx = Number(pEls.chapters.value);
+      const ch = (langData.chapters || []).find(c => c.index === chIdx);
+      if (ch && ch.slide_id) {
+        const idx = langData.slides.findIndex(s => s.id === ch.slide_id);
+        if (idx >= 0) state.slideIndex = idx;
+        if (langData.mode === "deepdive" && typeof ch.start_ms === "number") {
+          pEls.audio.currentTime = ch.start_ms / 1000;
+        }
+        renderSlideStage();
+      }
+    });
+    pEls.btnPlay.addEventListener("click", () => {
+      if (pEls.audio.paused) {
+        pEls.audio.play().catch(() => {});
+      } else {
+        pEls.audio.pause();
+      }
+    });
+    pEls.btnSpeed.addEventListener("click", () => {
+      state.speedIndex = (state.speedIndex + 1) % SPEED_OPTIONS.length;
+      const rate = SPEED_OPTIONS[state.speedIndex];
+      pEls.audio.playbackRate = rate;
+      pEls.btnSpeed.textContent = `${rate}x`;
+    });
+    pEls.btnCc.addEventListener("click", () => {
+      state.ccExplicit = true;
+      state.ccEnabled = !state.ccEnabled;
+      updateSubtitles();
+      syncUrlHash();
+    });
+    pEls.btnNotes.addEventListener("click", () => {
+      state.notesOpen = !state.notesOpen;
+      renderSlideStage();
+    });
+    pEls.btnFs.addEventListener("click", () => {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      } else if (els.playerHost.requestFullscreen) {
+        els.playerHost.requestFullscreen().catch(() => {});
+      }
+    });
+    document.addEventListener("fullscreenchange", () => {
+      const isFs = Boolean(document.fullscreenElement);
+      pEls.root.setAttribute("data-layout", isFs || state.layout === "presentation" ? "presentation" : "blog");
+    });
+
+    pEls.audio.addEventListener("play", () => {
+      state.playing = true;
+      pEls.btnPlay.textContent = "Pause";
+    });
+    pEls.audio.addEventListener("pause", () => {
+      state.playing = false;
+      pEls.btnPlay.textContent = "Play";
+    });
+    pEls.audio.addEventListener("timeupdate", () => {
+      const langData = getActiveLangData();
+      if (!langData) return;
+      const durMs = (pEls.audio.duration && Number.isFinite(pEls.audio.duration))
+        ? pEls.audio.duration * 1000
+        : (langData.audio?.duration_ms || 0);
+      const curMs = (pEls.audio.currentTime || 0) * 1000;
+      pEls.timeCur.textContent = formatTime(curMs);
+      if (durMs > 0) {
+        pEls.progress.value = String(Math.round((curMs / durMs) * 1000));
+      }
+      if (Array.isArray(langData.timeline)) {
+        const cue = langData.timeline.find(t => curMs >= t.start_ms && curMs < t.end_ms);
+        if (cue) {
+          const idx = langData.slides.findIndex(s => s.id === cue.slide_id);
+          if (idx >= 0 && idx !== state.slideIndex) {
+            state.slideIndex = idx;
+            renderSlideStage();
+            return;
+          }
+        }
+      }
+      updateSubtitles();
+    });
+    pEls.progress.addEventListener("input", () => {
+      const langData = getActiveLangData();
+      const durSec = (pEls.audio.duration && Number.isFinite(pEls.audio.duration))
+        ? pEls.audio.duration
+        : ((langData?.audio?.duration_ms || 0) / 1000);
+      if (durSec > 0) {
+        pEls.audio.currentTime = (Number(pEls.progress.value) / 1000) * durSec;
+      }
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener("keydown", e => {
+      if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+      const langData = getActiveLangData();
+      if (!langData) return;
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        state.slideIndex = Math.min(langData.slides.length - 1, state.slideIndex + 1);
+        renderSlideStage();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        state.slideIndex = Math.max(0, state.slideIndex - 1);
+        renderSlideStage();
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        state.slideIndex = 0;
+        renderSlideStage();
+      } else if (e.key === "End") {
+        e.preventDefault();
+        state.slideIndex = langData.slides.length - 1;
+        renderSlideStage();
+      } else if (e.key === " " || e.key.toLowerCase() === "k") {
+        if (langData.mode === "deepdive") {
+          e.preventDefault();
+          pEls.btnPlay.click();
+        }
+      } else if (e.key.toLowerCase() === "c") {
+        if (!pEls.btnCc.classList.contains("hidden")) pEls.btnCc.click();
+      } else if (e.key.toLowerCase() === "n") {
+        if (!pEls.btnNotes.disabled) pEls.btnNotes.click();
+      } else if (e.key.toLowerCase() === "t") {
+        setTheme(state.theme === "dark" ? "light" : "dark");
+      } else if (e.key.toLowerCase() === "f") {
+        pEls.btnFs.click();
+      }
+    });
+
+    // File open & drag-and-drop support
+    function handleFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          loadPack(JSON.parse(String(reader.result || "")));
+        } catch (err) {
+          showError(`Failed to parse JSON file: ${err.message}`);
+        }
+      };
+      reader.readAsText(file, "utf-8");
+    }
+
+    els.btnOpenFile.addEventListener("click", () => els.fileInput.click());
+    els.btnDropzoneOpen.addEventListener("click", () => els.fileInput.click());
+    els.fileInput.addEventListener("change", () => {
+      handleFile(els.fileInput.files && els.fileInput.files[0]);
+      els.fileInput.value = "";
+    });
+
+    document.addEventListener("dragover", e => {
+      e.preventDefault();
+      els.dragOverlay.classList.add("active");
+    });
+    document.addEventListener("dragleave", e => {
+      if (e.relatedTarget === null) els.dragOverlay.classList.remove("active");
+    });
+    document.addEventListener("drop", e => {
+      e.preventDefault();
+      els.dragOverlay.classList.remove("active");
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      handleFile(file);
+    });
+
+    window.addEventListener("hashchange", () => {
+      if (!state.pack) return;
+      const langs = Object.keys(state.pack.langs);
+      applyUrlParams(langs, state.lang || langs[0]);
+    });
+
+    // Bootstrap: embedded JSON -> ?src= fetch -> dropzone
+    const embeddedEl = document.getElementById("slidecast-data");
+    const params = parseParams();
+    if (params.src) {
+      fetch(params.src)
+        .then(r => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        })
+        .then(loadPack)
+        .catch(err => {
+          els.workspace.classList.add("hidden");
+          els.dropzone.classList.remove("hidden");
+          showError(`Failed to load '${params.src}': ${err.message}`);
+        });
+    } else if (embeddedEl && embeddedEl.textContent.trim()) {
+      try {
+        loadPack(JSON.parse(embeddedEl.textContent));
+      } catch (err) {
+        showError(`Failed to parse embedded slidecast data: ${err.message}`);
+      }
+    } else {
+      els.workspace.classList.add("hidden");
+      els.dropzone.classList.remove("hidden");
+    }
+  })();
+  </script>
+</body>
+</html>

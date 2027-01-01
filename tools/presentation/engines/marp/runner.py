@@ -11,6 +11,7 @@ import mimetypes
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -39,6 +40,7 @@ from deck_structure import (  # pylint: disable=wrong-import-position
 )
 
 RUNNER_VERSION = "1.2.0"
+SLIDECAST_SCHEMA_VERSION = 1
 BUILTIN_THEMES_DIR = SCRIPT_DIR / "themes"
 CHECK_OVERFLOW_SCRIPT = SCRIPT_DIR / "check_overflow.mjs"
 
@@ -959,10 +961,14 @@ def compute_inputs_hash(
     *,
     repo_root: Path,
     variant: str | None,
+    theme_css_list: list[Path | None] | None = None,
+    extra_tag: str = "",
 ) -> str:
     h = hashlib.sha256()
     h.update(f"runner={RUNNER_VERSION}\n".encode("utf-8"))
     h.update(f"variant={variant or ''}\n".encode("utf-8"))
+    if extra_tag:
+        h.update(f"extra={extra_tag}\n".encode("utf-8"))
 
     files_to_hash: list[Path] = [cfg.manifest_path]
     for seg in selected_segments:
@@ -970,8 +976,15 @@ def compute_inputs_hash(
     for asset in sorted(referenced_assets):
         if asset.is_file():
             files_to_hash.append(asset.resolve())
-    if theme_css and theme_css.is_file():
-        files_to_hash.append(theme_css.resolve())
+
+    css_candidates = theme_css_list if theme_css_list is not None else [theme_css]
+    seen_css: set[Path] = set()
+    for css in css_candidates:
+        if css and css.is_file():
+            resolved_css = css.resolve()
+            if resolved_css not in seen_css:
+                seen_css.add(resolved_css)
+                files_to_hash.append(resolved_css)
 
     for fp in files_to_hash:
         try:
@@ -983,6 +996,85 @@ def compute_inputs_hash(
         h.update(b"\n")
 
     return h.hexdigest()
+
+
+def png_dimensions(png_path: Path) -> tuple[int, int]:
+    """Read (width, height) from a PNG file's IHDR chunk using stdlib struct."""
+    header = png_path.read_bytes()[:24]
+    if len(header) < 24 or header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
+        raise ValueError(f"Invalid PNG header in {png_path}")
+    width, height = struct.unpack(">II", header[16:24])
+    return int(width), int(height)
+
+
+def convert_png_to_webp(src_png: Path, dst_webp: Path) -> None:
+    """Convert a rendered slide PNG to crisp WebP via cwebp."""
+    cwebp = shutil.which("cwebp")
+    if not cwebp:
+        raise RuntimeError("'cwebp' binary not found in PATH (install Debian package 'webp')")
+    dst_webp.parent.mkdir(parents=True, exist_ok=True)
+    res = subprocess.run(
+        [cwebp, "-quiet", "-q", "90", "-sharp_yuv", str(src_png), "-o", str(dst_webp)],
+        text=True,
+        capture_output=True,
+    )
+    if res.returncode != 0 or not dst_webp.is_file():
+        raise RuntimeError(
+            f"cwebp failed for {src_png.name} (exit {res.returncode}):\n{res.stderr or res.stdout}"
+        )
+
+
+def atomic_replace_dir(staged_dir: Path, target_dir: Path) -> None:
+    """Atomically swap a staged directory into target_dir with backup rollback on failure."""
+    target_dir.parent.mkdir(parents=True, exist_ok=True)
+    backup_dir: Path | None = None
+    if target_dir.exists():
+        backup_dir = target_dir.with_name(f".{target_dir.name}.{os.getpid()}.bak")
+        if backup_dir.exists():
+            shutil.rmtree(backup_dir)
+        os.rename(target_dir, backup_dir)
+    try:
+        os.rename(staged_dir, target_dir)
+    except Exception:
+        if backup_dir is not None and backup_dir.exists() and not target_dir.exists():
+            os.rename(backup_dir, target_dir)
+        raise
+    else:
+        if backup_dir is not None and backup_dir.exists():
+            shutil.rmtree(backup_dir)
+
+
+def build_slidecast_chapters(
+    selected_segments: list[SegmentSpec],
+    slides: list[SlideEntry],
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Build ordered chapter entries and segment-file -> 1-based chapter index map."""
+    seg_to_chapter: dict[str, int] = {
+        seg.file: idx for idx, seg in enumerate(selected_segments, start=1)
+    }
+    first_slide_by_seg: dict[str, str] = {}
+    for entry in slides:
+        if entry.source_file == "Presentation.toml":
+            continue
+        seg_key = (
+            entry.source_file[len("section:") :]
+            if entry.source_file.startswith("section:")
+            else entry.source_file
+        )
+        if seg_key not in first_slide_by_seg:
+            first_slide_by_seg[seg_key] = slide_id_for_parts(entry.source_file, entry.local_slide)
+
+    chapters: list[dict[str, Any]] = []
+    for idx, seg in enumerate(selected_segments, start=1):
+        chapters.append(
+            {
+                "index": idx,
+                "id": seg.file,
+                "title": seg.title or Path(seg.file).stem,
+                "slide_id": first_slide_by_seg.get(seg.file, f"{seg.file}#1"),
+            }
+        )
+    return chapters, seg_to_chapter
 
 
 def run_marp(
@@ -1316,6 +1408,7 @@ def action_build(
     variant: str | None,
     formats_override: list[str] | None,
     force: bool,
+    slidecast_dir: Path | None = None,
 ) -> int:
     theme_name, theme_css = resolve_theme_css(cfg, repo_root)
     doc_cache = cache_dir / cfg.doc_name
@@ -1334,30 +1427,86 @@ def action_build(
         if fmt not in SUPPORTED_FORMATS:
             raise ValueError(f"Unsupported format '{fmt}'")
 
+    effective_slidecast_dir: Path | None = None
+    dual_variants: list[tuple[str, str, Path | None, bool]] = []
+    if "slidecast" in formats:
+        effective_slidecast_dir = (slidecast_dir or (repo_root / "output" / "slidecasts")).resolve()
+        if not is_within_roots(effective_slidecast_dir, [repo_root]):
+            raise ValueError(
+                f"Slidecast output directory escapes repository root: {effective_slidecast_dir}"
+            )
+        effective_slidecast_dir.mkdir(parents=True, exist_ok=True)
+        dual_variants = resolve_theme_variants(cfg, repo_root, "all")
+
     selected_segments, _ = resolve_active_segments(cfg, variant=variant)
-    stitch = stitch_deck(
-        cfg,
-        repo_root,
-        cache_dir,
-        theme_name,
-        variant=variant,
-    )
-    if stitch.missing_assets:
-        for src_label, reason in stitch.missing_assets:
-            print(f"[error] {src_label}: {reason}", file=sys.stderr)
-        return 1
+    needs_primary = any(fmt != "slidecast" for fmt in formats)
+
+    stitch: StitchResult | None = None
+    if needs_primary:
+        primary_is_dark = theme_name in DARK_THEMES or cfg.theme.strip() == cfg.themes.get("dark")
+        stitch = stitch_deck(
+            cfg,
+            repo_root,
+            cache_dir,
+            theme_name,
+            variant=variant,
+            is_dark=primary_is_dark,
+        )
+        if stitch.missing_assets:
+            for src_label, reason in stitch.missing_assets:
+                print(f"[error] {src_label}: {reason}", file=sys.stderr)
+            return 1
+
+    # For slidecast hash calculation, inspect referenced assets without rendering Mermaid twice
+    slidecast_ref_assets: set[Path] = set(stitch.referenced_assets) if stitch else set()
+    if "slidecast" in formats and stitch is None:
+        dry_st = stitch_deck(
+            cfg,
+            repo_root,
+            cache_dir,
+            dual_variants[0][1],
+            variant=variant,
+            dry_run_mermaid=True,
+            is_dark=dual_variants[0][3],
+        )
+        if dry_st.missing_assets:
+            for src_label, reason in dry_st.missing_assets:
+                print(f"[error] {src_label}: {reason}", file=sys.stderr)
+            return 1
+        slidecast_ref_assets = set(dry_st.referenced_assets)
 
     out_stem = f"{cfg.doc_name}-{variant}" if variant else cfg.doc_name
-    expected_outputs = {fmt: output_dir / f"{out_stem}.{fmt}" for fmt in formats}
+    expected_outputs: dict[str, Path] = {}
+    format_hashes: dict[str, str] = {}
 
-    inputs_hash = compute_inputs_hash(
-        cfg,
-        selected_segments,
-        stitch.referenced_assets,
-        theme_css,
-        repo_root=repo_root,
-        variant=variant,
-    )
+    if needs_primary and stitch is not None:
+        primary_hash = compute_inputs_hash(
+            cfg,
+            selected_segments,
+            stitch.referenced_assets,
+            theme_css,
+            repo_root=repo_root,
+            variant=variant,
+        )
+        for fmt in formats:
+            if fmt != "slidecast":
+                expected_outputs[fmt] = output_dir / f"{out_stem}.{fmt}"
+                format_hashes[fmt] = primary_hash
+
+    if "slidecast" in formats and effective_slidecast_dir is not None:
+        slidecast_hash = compute_inputs_hash(
+            cfg,
+            selected_segments,
+            slidecast_ref_assets,
+            None,
+            repo_root=repo_root,
+            variant=variant,
+            theme_css_list=[v[2] for v in dual_variants],
+            extra_tag=f"slidecast-v{SLIDECAST_SCHEMA_VERSION}",
+        )
+        expected_outputs["slidecast"] = effective_slidecast_dir / out_stem
+        format_hashes["slidecast"] = slidecast_hash
+
     state_file = doc_cache / f"build-state-{variant or 'default'}.json"
     state_data: dict[str, Any] = {"runner_version": RUNNER_VERSION, "formats": {}}
     if state_file.is_file():
@@ -1373,7 +1522,8 @@ def action_build(
     up_to_date: list[str] = []
     for fmt, out_path in expected_outputs.items():
         prev_entry = formats_state.get(fmt) or {}
-        if not force and prev_entry.get("inputs_hash") == inputs_hash and out_path.is_file():
+        exists = (out_path / "slidecast.json").is_file() if fmt == "slidecast" else out_path.is_file()
+        if not force and prev_entry.get("inputs_hash") == format_hashes[fmt] and exists:
             up_to_date.append(str(out_path.relative_to(repo_root)))
         else:
             to_build[fmt] = out_path
@@ -1384,12 +1534,129 @@ def action_build(
     if up_to_date:
         print(f"[up-to-date] {cfg.doc_name}: skipped unchanged ({', '.join(up_to_date)})")
 
-    deck_md = doc_cache / f"build-{variant or 'default'}.md"
-    deck_md.write_text(stitch.markdown, encoding="utf-8")
     allow_html = bool(cfg.marp.get("html", True))
     allowed_roots = [repo_root.resolve(), cache_dir.resolve()]
+    deck_md = doc_cache / f"build-{variant or 'default'}.md"
+    if stitch is not None and any(fmt != "slidecast" for fmt in to_build):
+        deck_md.write_text(stitch.markdown, encoding="utf-8")
 
     for fmt, out_path in to_build.items():
+        if fmt == "slidecast":
+            staging_dir = out_path.with_name(f".{out_path.name}.{os.getpid()}.tmp")
+            if staging_dir.exists():
+                shutil.rmtree(staging_dir)
+            staging_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                ref_slides: list[SlideEntry] = []
+                width = 0
+                height = 0
+                theme_files: dict[str, list[str]] = {}
+                for slot, t_name, t_css, is_dark in dual_variants:
+                    t_stitch = stitch_deck(
+                        cfg,
+                        repo_root,
+                        cache_dir,
+                        t_name,
+                        variant=variant,
+                        is_dark=is_dark,
+                    )
+                    if t_stitch.missing_assets:
+                        for src_label, reason in t_stitch.missing_assets:
+                            print(f"[error] {src_label}: {reason}", file=sys.stderr)
+                        return 1
+                    if not ref_slides:
+                        ref_slides = t_stitch.slides
+
+                    with tempfile.TemporaryDirectory(prefix=f"sc-{slot}-") as tmp_str:
+                        tmp_dir = Path(tmp_str)
+                        t_md = tmp_dir / "deck.md"
+                        t_md.write_text(t_stitch.markdown, encoding="utf-8")
+                        run_marp(
+                            t_md,
+                            output=tmp_dir / "slide.png",
+                            fmt="png",
+                            theme_css=t_css,
+                            allow_html=allow_html,
+                        )
+                        pngs = sorted(tmp_dir.glob("slide*.png"))
+                        if len(pngs) != len(t_stitch.slides):
+                            raise RuntimeError(
+                                f"Slidecast '{slot}' PNG count ({len(pngs)}) does not match "
+                                f"stitched slide count ({len(t_stitch.slides)})"
+                            )
+                        rel_list: list[str] = []
+                        for idx, png in enumerate(pngs, start=1):
+                            if width == 0 and height == 0:
+                                width, height = png_dimensions(png)
+                            rel_webp = f"slides/{slot}/{idx:02d}.webp"
+                            convert_png_to_webp(png, staging_dir / rel_webp)
+                            rel_list.append(rel_webp)
+                        theme_files[slot] = rel_list
+
+                chapters, seg_to_chapter = build_slidecast_chapters(selected_segments, ref_slides)
+                slides_payload: list[dict[str, Any]] = []
+                for idx, entry in enumerate(ref_slides, start=1):
+                    s_id = slide_id_for_parts(entry.source_file, entry.local_slide)
+                    if entry.source_file == "Presentation.toml":
+                        ch_idx = 0
+                    elif entry.source_file.startswith("section:"):
+                        ch_idx = seg_to_chapter.get(entry.source_file[len("section:") :], 0)
+                    else:
+                        ch_idx = seg_to_chapter.get(entry.source_file, 0)
+                    slides_payload.append(
+                        {
+                            "id": s_id,
+                            "index": idx,
+                            "heading": slide_heading(entry.markdown),
+                            "chapter_index": ch_idx,
+                            "notes": extract_speaker_notes(entry.markdown),
+                            "files": {
+                                slot: theme_files[slot][idx - 1]
+                                for slot, _, _, _ in dual_variants
+                            },
+                        }
+                    )
+
+                manifest_payload: dict[str, Any] = {
+                    "schema_version": SLIDECAST_SCHEMA_VERSION,
+                    "id": out_stem,
+                    "lang": cfg.lang,
+                    "mode": "deck",
+                    "engine": cfg.engine,
+                    "slide_format": "webp",
+                    "aspect_ratio": cfg.aspect_ratio,
+                    "width": width,
+                    "height": height,
+                    "themes": [slot for slot, _, _, _ in dual_variants],
+                    "title": cfg.title,
+                    "subtitle": cfg.subtitle,
+                    "author": cfg.author,
+                    "date": cfg.date,
+                    "slides": slides_payload,
+                    "chapters": chapters,
+                }
+                if cfg.master:
+                    manifest_payload["master"] = cfg.master
+
+                (staging_dir / "slidecast.json").write_text(
+                    json.dumps(manifest_payload, indent=2, ensure_ascii=False) + "\n",
+                    encoding="utf-8",
+                )
+                atomic_replace_dir(staging_dir, out_path)
+                print(
+                    f"[ok] Built SLIDECAST ({len(slides_payload)} slide(s), "
+                    f"{width}x{height}): {out_path.relative_to(repo_root)}"
+                )
+            finally:
+                if staging_dir.exists():
+                    shutil.rmtree(staging_dir)
+
+            formats_state[fmt] = {
+                "inputs_hash": format_hashes[fmt],
+                "path": str(out_path.relative_to(repo_root)),
+            }
+            continue
+
         tmp_out = out_path.with_name(f".{out_path.name}.tmp")
         try:
             if fmt == "html":
@@ -1427,7 +1694,7 @@ def action_build(
                 tmp_out.unlink()
 
         formats_state[fmt] = {
-            "inputs_hash": inputs_hash,
+            "inputs_hash": format_hashes[fmt],
             "path": str(out_path.relative_to(repo_root)),
         }
 
@@ -1514,6 +1781,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo-root", default="/workspace/repo", help="Repository root path")
     parser.add_argument("--cache-dir", default="/workspace/repo/.cache/presentation", help="Cache dir")
     parser.add_argument("--output-dir", default="/workspace/repo/docs/presentations", help="Output dir")
+    parser.add_argument("--slidecast-dir", default=None, help="Slidecast bundle output dir (default: <repo-root>/output/slidecasts)")
     parser.add_argument("--action", required=True, choices=["check", "preview", "build", "watch"])
     parser.add_argument("--variant", default=None, help="Optional variant name")
     parser.add_argument("--segment", default=None, help="Optional single segment filename")
@@ -1554,6 +1822,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         if args.action == "build":
             fmts = [f.strip() for f in args.formats.split(",") if f.strip()] if args.formats else None
+            sc_dir = Path(args.slidecast_dir).resolve() if args.slidecast_dir else None
             return action_build(
                 cfg,
                 repo_root,
@@ -1562,6 +1831,7 @@ def main(argv: list[str] | None = None) -> int:
                 variant=args.variant,
                 formats_override=fmts,
                 force=args.force,
+                slidecast_dir=sc_dir,
             )
         if args.action == "watch":
             return action_watch(

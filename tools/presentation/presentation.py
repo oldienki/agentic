@@ -23,6 +23,7 @@ import deck_structure  # pylint: disable=wrong-import-position
 AGENTIC_ROOT = SCRIPT_DIR.parent.parent
 ENGINES_DIR = SCRIPT_DIR / "engines"
 DEFAULT_PRESENTATIONS_REL = Path("docs/presentations")
+DEFAULT_SLIDECAST_REL = Path("output/slidecasts")
 DEFAULT_CACHE_REL = Path(".cache/presentation")
 SUPPORTED_FORMATS = {"pdf", "html", "pptx", "slidecast"}
 DEFAULT_DOCKER_TIMEOUT = 600
@@ -179,8 +180,10 @@ def run_engine_container(
 
     cache_dir = project_root / DEFAULT_CACHE_REL
     output_dir = project_root / DEFAULT_PRESENTATIONS_REL
+    slidecast_dir = project_root / DEFAULT_SLIDECAST_REL
     cache_dir.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
+    slidecast_dir.mkdir(parents=True, exist_ok=True)
 
     cmd = ["docker", "run", "--rm", "--init"]
     if interactive:
@@ -205,6 +208,8 @@ def run_engine_container(
             container_rel_path(cache_dir, project_root),
             "--output-dir",
             container_rel_path(output_dir, project_root),
+            "--slidecast-dir",
+            container_rel_path(slidecast_dir, project_root),
         ]
     )
     cmd.extend(runner_args)
@@ -355,7 +360,16 @@ def cmd_list(args: argparse.Namespace) -> int:
         enabled_segs = sum(
             1 for s in segs if (isinstance(s, str) or bool(s.get("enabled", True)))
         )
-        built = [f for f in fmts if (out_root / f"{doc_name}.{f}").is_file()]
+        slidecast_root = project_root / DEFAULT_SLIDECAST_REL
+        built = [
+            f
+            for f in fmts
+            if (
+                (slidecast_root / doc_name / "slidecast.json").is_file()
+                if f == "slidecast"
+                else (out_root / f"{doc_name}.{f}").is_file()
+            )
+        ]
         built_str = ", ".join(built) if built else "not built"
         print(
             f"- {doc_name}: engine={engine}, formats={','.join(fmts)}, "
@@ -545,6 +559,7 @@ def cmd_build_image(args: argparse.Namespace) -> int:
 
     for eng in targets:
         image = args.image or eng.default_image
+        # Build context is tools/presentation/ so Dockerfiles can COPY shared deck_structure.py
         cmd = [
             "docker",
             "build",
@@ -552,7 +567,7 @@ def cmd_build_image(args: argparse.Namespace) -> int:
             image,
             "-f",
             str(eng.dockerfile_dir / "Dockerfile"),
-            str(eng.dockerfile_dir),
+            str(SCRIPT_DIR),
         ]
         if args.no_cache:
             cmd.insert(2, "--no-cache")

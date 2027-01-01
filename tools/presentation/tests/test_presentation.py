@@ -496,5 +496,247 @@ class TestDualThemesNotesAndParity(unittest.TestCase):
         )
 
 
+def _make_png_header(width: int, height: int) -> bytes:
+    import struct
+
+    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", width, height) + b"\x08\x02\x00\x00\x00"
+
+
+class TestSlidecastBuildAndDockerContext(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name)
+        self.src = self.repo / "docs" / "presentations" / "src" / "sc-demo"
+        self.cache = self.repo / ".cache" / "presentation"
+        self.out_dir = self.repo / "docs" / "presentations"
+        self.sc_dir = self.repo / "output" / "slidecasts"
+        self.src.mkdir(parents=True)
+        themes_dir = self.repo / "docs" / "presentations" / "themes"
+        themes_dir.mkdir(parents=True)
+        self.dark_css = themes_dir / "custom-dark.css"
+        self.dark_css.write_text(
+            "/* @theme custom-dark */\nsection { background: #101010; color: #f0f0f0; }\n",
+            encoding="utf-8",
+        )
+        (self.src / "Presentation.toml").write_text(
+            '[presentation]\n'
+            'title = "Slidecast Demo"\n'
+            'subtitle = "Dual Theme"\n'
+            'author = "Team"\n'
+            'date = "2027-01"\n'
+            'lang = "ru"\n'
+            'master = "sc-demo-en"\n'
+            'engine = "marp"\n'
+            'theme = "clean-light"\n'
+            'aspect_ratio = "16:9"\n'
+            'formats = ["pdf", "slidecast"]\n'
+            'title_slide = true\n'
+            'section_slides = false\n\n'
+            '[themes]\n'
+            'light = "clean-light"\n'
+            'dark = "custom-dark"\n\n'
+            '[[segments]]\n'
+            'file = "intro.md"\n'
+            'title = "Overview"\n\n'
+            '[[segments]]\n'
+            'file = "deep.md"\n'
+            'title = "Deep Dive"\n\n'
+            '[variants.short]\n'
+            'segments = ["intro.md"]\n',
+            encoding="utf-8",
+        )
+        (self.src / "intro.md").write_text(
+            "<!-- _class: compact -->\n# Intro Heading\n\n- A\n\n<!-- Intro note text. -->\n",
+            encoding="utf-8",
+        )
+        (self.src / "deep.md").write_text("# Deep Slide\n\n- B\n", encoding="utf-8")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_png_dimensions_valid_and_invalid(self) -> None:
+        p169 = self.repo / "a.png"
+        p43 = self.repo / "b.png"
+        bad = self.repo / "bad.png"
+        p169.write_bytes(_make_png_header(1600, 900))
+        p43.write_bytes(_make_png_header(1200, 900))
+        bad.write_bytes(b"not a png")
+        self.assertEqual(runner.png_dimensions(p169), (1600, 900))
+        self.assertEqual(runner.png_dimensions(p43), (1200, 900))
+        with self.assertRaises(ValueError):
+            runner.png_dimensions(bad)
+
+    def test_slidecast_build_per_format_hashing_variant_and_list(self) -> None:
+        import contextlib, io, json
+        from unittest import mock
+
+        cfg = runner.parse_manifest(self.src / "Presentation.toml")
+        calls: list[tuple[str, str]] = []
+
+        def fake_run_marp(deck_md: Path, *, output: Path, fmt: str, theme_css: Path | None, allow_html: bool) -> None:
+            calls.append((fmt, theme_css.name if theme_css else ""))
+            if fmt == "pdf":
+                output.write_bytes(b"%PDF-1.4")
+            elif fmt == "png":
+                # Count slides by splitting deck body
+                count = 3 if "Deep Slide" in deck_md.read_text(encoding="utf-8") else 2
+                for i in range(1, count + 1):
+                    (output.parent / f"slide.{i:03d}.png").write_bytes(_make_png_header(1600, 900))
+
+        def fake_cwebp(src_png: Path, dst_webp: Path) -> None:
+            dst_webp.parent.mkdir(parents=True, exist_ok=True)
+            dst_webp.write_bytes(b"RIFFWEBP" + src_png.name.encode("utf-8"))
+
+        with (
+            mock.patch.object(runner, "run_marp", side_effect=fake_run_marp),
+            mock.patch.object(runner, "convert_png_to_webp", side_effect=fake_cwebp),
+        ):
+            rc = runner.action_build(
+                cfg,
+                self.repo,
+                self.cache,
+                self.out_dir,
+                variant=None,
+                formats_override=None,
+                force=False,
+                slidecast_dir=self.sc_dir,
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(len(calls), 3)  # 1 pdf + 2 png passes (light, dark)
+
+            bundle = self.sc_dir / "sc-demo"
+            sc_json = json.loads((bundle / "slidecast.json").read_text(encoding="utf-8"))
+            self.assertEqual(sc_json["schema_version"], 1)
+            self.assertEqual(sc_json["mode"], "deck")
+            self.assertEqual(sc_json["slide_format"], "webp")
+            self.assertEqual(sc_json["master"], "sc-demo-en")
+            self.assertEqual(sc_json["width"], 1600)
+            self.assertEqual(sc_json["height"], 900)
+            self.assertEqual(sc_json["themes"], ["light", "dark"])
+            self.assertEqual([s["id"] for s in sc_json["slides"]], ["title", "intro.md#1", "deep.md#1"])
+            self.assertEqual(sc_json["slides"][1]["notes"], "Intro note text.")
+            self.assertEqual(sc_json["slides"][1]["chapter_index"], 1)
+            self.assertEqual(sc_json["chapters"][0]["slide_id"], "intro.md#1")
+            self.assertTrue((bundle / "slides" / "light" / "01.webp").is_file())
+            self.assertTrue((bundle / "slides" / "dark" / "03.webp").is_file())
+
+            # Repeat build skips both pdf and slidecast
+            calls.clear()
+            rc_again = runner.action_build(
+                cfg,
+                self.repo,
+                self.cache,
+                self.out_dir,
+                variant=None,
+                formats_override=None,
+                force=False,
+                slidecast_dir=self.sc_dir,
+            )
+            self.assertEqual(rc_again, 0)
+            self.assertEqual(calls, [])
+
+            # Editing dark theme CSS rebuilds ONLY slidecast, not pdf
+            self.dark_css.write_text(
+                "/* @theme custom-dark */\nsection { background: #222; color: #fff; }\n",
+                encoding="utf-8",
+            )
+            rc_dark_edit = runner.action_build(
+                cfg,
+                self.repo,
+                self.cache,
+                self.out_dir,
+                variant=None,
+                formats_override=None,
+                force=False,
+                slidecast_dir=self.sc_dir,
+            )
+            self.assertEqual(rc_dark_edit, 0)
+            self.assertEqual([c[0] for c in calls], ["png", "png"])
+
+            # Variant output builds into sc-demo-short/
+            rc_var = runner.action_build(
+                cfg,
+                self.repo,
+                self.cache,
+                self.out_dir,
+                variant="short",
+                formats_override=["slidecast"],
+                force=False,
+                slidecast_dir=self.sc_dir,
+            )
+            self.assertEqual(rc_var, 0)
+            self.assertTrue((self.sc_dir / "sc-demo-short" / "slidecast.json").is_file())
+
+        # Host cmd_list reports slidecast as built
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(cli.main(["list", "--project-root", str(self.repo)]), 0)
+        self.assertIn("built=[pdf, slidecast]", out.getvalue())
+
+    def test_slidecast_negative_path_traversal_and_cwebp_failure_preserves_existing(self) -> None:
+        from unittest import mock
+
+        cfg = runner.parse_manifest(self.src / "Presentation.toml")
+        # Path traversal outside repo_root
+        with self.assertRaises(ValueError):
+            runner.action_build(
+                cfg,
+                self.repo,
+                self.cache,
+                self.out_dir,
+                variant=None,
+                formats_override=["slidecast"],
+                force=True,
+                slidecast_dir=Path("/tmp"),
+            )
+
+        # Pre-existing valid bundle must survive a failed rebuild
+        existing = self.sc_dir / "sc-demo"
+        existing.mkdir(parents=True)
+        (existing / "slidecast.json").write_text('{"sentinel": true}\n', encoding="utf-8")
+
+        def fake_run_marp(deck_md: Path, *, output: Path, fmt: str, theme_css: Path | None, allow_html: bool) -> None:
+            for i in range(1, 4):
+                (output.parent / f"slide.{i:03d}.png").write_bytes(_make_png_header(1600, 900))
+
+        with (
+            mock.patch.object(runner, "run_marp", side_effect=fake_run_marp),
+            mock.patch.object(runner, "convert_png_to_webp", side_effect=RuntimeError("cwebp boom")),
+        ):
+            with self.assertRaises(RuntimeError):
+                runner.action_build(
+                    cfg,
+                    self.repo,
+                    self.cache,
+                    self.out_dir,
+                    variant=None,
+                    formats_override=["slidecast"],
+                    force=True,
+                    slidecast_dir=self.sc_dir,
+                )
+
+        self.assertIn('"sentinel": true', (existing / "slidecast.json").read_text(encoding="utf-8"))
+        # No leftover staging .tmp directory
+        self.assertEqual(list(self.sc_dir.glob("*.tmp")), [])
+
+    def test_build_image_uses_presentation_dir_as_docker_context(self) -> None:
+        from unittest import mock
+
+        captured: list[list[str]] = []
+
+        def fake_run(cmd: list[str], **_kwargs):
+            captured.append(cmd)
+            return mock.Mock(returncode=0)
+
+        with (
+            mock.patch.object(cli, "ensure_docker"),
+            mock.patch.object(cli.subprocess, "run", side_effect=fake_run),
+        ):
+            rc = cli.main(["build-image", "--engine", "marp"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(captured), 1)
+        self.assertEqual(Path(captured[0][-1]).resolve(), cli.SCRIPT_DIR.resolve())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -21,6 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-noto-color-emoji \
     fonts-noto-core \
     python3 \
+    webp \
     && fc-cache -f \
     && rm -rf /var/lib/apt/lists/*
 
@@ -33,9 +34,10 @@ RUN npm init -y >/dev/null 2>&1 \
         puppeteer-core@^23.11.1 \
     && npm cache clean --force
 
-COPY themes/ /opt/presentation-marp/themes/
-COPY check_overflow.mjs /opt/presentation-marp/check_overflow.mjs
-COPY runner.py /opt/presentation-marp/runner.py
+COPY deck_structure.py /opt/presentation-marp/deck_structure.py
+COPY engines/marp/themes/ /opt/presentation-marp/themes/
+COPY engines/marp/check_overflow.mjs /opt/presentation-marp/check_overflow.mjs
+COPY engines/marp/runner.py /opt/presentation-marp/runner.py
 RUN chmod +x /opt/presentation-marp/runner.py
 
 # Ensure binaries are on PATH and non-root --user runs have writable temp/config dirs

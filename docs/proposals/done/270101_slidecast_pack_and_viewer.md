@@ -5,7 +5,8 @@
 
 - **Author:** oldienki + Antigravity
 - **Created:** 2027-01-01
-- **Status:** created
+- **Status:** implemented
+- **Implemented:** 2027-01-01
 
 ## 1. Summary
 

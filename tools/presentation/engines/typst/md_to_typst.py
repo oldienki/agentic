@@ -172,10 +172,15 @@ def _render_image_call(src: str) -> str:
     return f'#align(center)[#image("{escape_typst_string(src)}", fit: "contain", height: auto)]'
 
 
-def _translate_blocks(markdown: str) -> str:
+def _translate_blocks(
+    markdown: str,
+    placeholders: dict[str, str] | None = None,
+) -> str:
     """Translate Markdown blocks (without outer slide class comments) into Typst markup."""
-    # First substitute multi-line HTML helper divs with sentinel tokens so block parser stays clean
-    placeholders: dict[str, str] = {}
+    # Share placeholders across recursive helper-div translations so fenced code blocks
+    # and nested callouts/captions inside two-cols resolve cleanly.
+    if placeholders is None:
+        placeholders = {}
 
     def stash(typst_code: str) -> str:
         key = f"@@TYPSTBLOCK{len(placeholders)}@@"
@@ -184,8 +189,8 @@ def _translate_blocks(markdown: str) -> str:
 
     def repl_two_cols(match: re.Match[str]) -> str:
         classes = match.group(1).lower()
-        left_typ = _translate_blocks(match.group(2).strip())
-        right_typ = _translate_blocks(match.group(3).strip())
+        left_typ = _translate_blocks(match.group(2).strip(), placeholders)
+        right_typ = _translate_blocks(match.group(3).strip(), placeholders)
         if "two-cols-wide-left" in classes:
             ratio = "(3fr, 2fr)"
         elif "two-cols-wide-right" in classes:
@@ -201,7 +206,7 @@ def _translate_blocks(markdown: str) -> str:
             if k in classes:
                 kind = k
                 break
-        body_typ = _translate_blocks(match.group(2).strip())
+        body_typ = _translate_blocks(match.group(2).strip(), placeholders)
         return stash(f'#callout(kind: "{kind}")[\n{body_typ}\n]')
 
     def repl_caption(match: re.Match[str]) -> str:
@@ -234,9 +239,11 @@ def _translate_blocks(markdown: str) -> str:
 
     work = "\n".join(protected)
     work = HTML_COMMENT_RE.sub("", work)
-    work = TWO_COLS_DIV_RE.sub(repl_two_cols, work)
+    # Replace inner callout/caption divs BEFORE two-cols so their closing </div>
+    # tags never truncate the non-greedy two-cols match.
     work = CALLOUT_DIV_RE.sub(repl_callout, work)
     work = CAPTION_DIV_RE.sub(repl_caption, work)
+    work = TWO_COLS_DIV_RE.sub(repl_two_cols, work)
 
     out_blocks: list[str] = []
     lines = work.splitlines()

@@ -139,6 +139,22 @@ class TestMarkdownToTypstTranslator(unittest.TestCase):
         self.assertIn("\\[idx\\]", typ)
         self.assertIn("````md\n```inner```\n````", typ)
 
+    def test_nested_code_fences_and_callouts_inside_two_cols(self) -> None:
+        md = (
+            '<div class="two-cols">\n<div>\n\n'
+            "```bash\necho hello\n```\n\n"
+            "</div>\n<div>\n\n"
+            '<div class="callout warn">First warning</div>\n\n'
+            '<div class="callout ok">Second ok</div>\n\n'
+            "</div>\n</div>\n"
+        )
+        typ, _ = md_to_typst.translate_slide_markdown(md)
+        self.assertNotIn("TYPSTBLOCK", typ)
+        self.assertIn("#two_cols(ratio: (1fr, 1fr))[", typ)
+        self.assertIn("```bash\necho hello\n```", typ)
+        self.assertIn('#callout(kind: "warn")[', typ)
+        self.assertIn('#callout(kind: "ok")[', typ)
+
 
 class TestTypstRunnerSlidecastAndInvariants(unittest.TestCase):
     def setUp(self) -> None:

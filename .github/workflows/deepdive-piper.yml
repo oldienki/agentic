@@ -1,15 +1,17 @@
-name: Build and Publish Deep Dive TTS Images
+name: Build and Publish Deep Dive Piper Image
 
 on:
   push:
     branches: [main, master]
     paths:
-      - "tools/deepdive/**"
-      - ".github/workflows/deepdive-engines.yml"
+      - "tools/deepdive/common.py"
+      - "tools/deepdive/engines/piper/**"
+      - ".github/workflows/deepdive-piper.yml"
   workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository_owner }}/deepdive-piper
 
 jobs:
   build-and-push:
@@ -17,9 +19,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-    strategy:
-      matrix:
-        engine: [kokoro, piper]
 
     steps:
       - name: Checkout repository
@@ -36,7 +35,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/deepdive-${{ matrix.engine }}
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,prefix=sha-
@@ -45,7 +44,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: ./tools/deepdive
-          file: ./tools/deepdive/engines/${{ matrix.engine }}/Dockerfile
+          file: ./tools/deepdive/engines/piper/Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

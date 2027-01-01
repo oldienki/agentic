@@ -27,6 +27,7 @@ PACK_SCHEMA_VERSION = 1
 SOURCE_SCHEMA_VERSION = 1
 PACK_FORMAT = "slidecast-pack"
 FLAT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+LANG_CODE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 EMBEDDED_RASTER_RE = re.compile(r"data:image/(?!svg\+xml\b)", re.IGNORECASE)
 TRAILING_LANG_RE = re.compile(r"[-_](?:ru|en|es)$", re.IGNORECASE)
 SIZE_WARN_BYTES = 3 * 1024 * 1024
@@ -219,8 +220,11 @@ def _load_bundle_manifest(bundle_dir: Path) -> dict[str, Any]:
             f"{manifest_path}: unsupported mode={mode!r} (expected 'deck' or 'deepdive')"
         )
     lang = str(data.get("lang") or "").strip()
-    if not lang:
-        raise ValueError(f"{manifest_path}: missing non-empty 'lang' field")
+    if not lang or not LANG_CODE_RE.match(lang):
+        raise ValueError(
+            f"{manifest_path}: invalid 'lang' value {lang!r} "
+            f"(must match {LANG_CODE_RE.pattern})"
+        )
     themes = data.get("themes")
     if not isinstance(themes, list) or not themes or not all(isinstance(t, str) and t.strip() for t in themes):
         raise ValueError(f"{manifest_path}: 'themes' must be a non-empty list of theme names")
@@ -308,6 +312,8 @@ def pack_slidecast(
     base_slide_ids = [str(s.get("id") or "").strip() for s in manifests[0]["slides"]]
     if any(not sid for sid in base_slide_ids):
         raise ValueError(f"{resolved_dirs[0].name}: every slide must have a non-empty 'id'")
+    if len(set(base_slide_ids)) != len(base_slide_ids):
+        raise ValueError(f"{resolved_dirs[0].name}: duplicate slide IDs found in manifest")
 
     warnings: list[str] = []
     seen_langs_lower: set[str] = set()

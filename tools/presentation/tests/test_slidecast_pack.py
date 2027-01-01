@@ -386,6 +386,28 @@ class TestSlidecastPackNegativeCases(unittest.TestCase):
         rc_dd = deepdive_cli.main(["pack", "nonexistent", "--project-root", str(self.repo)])
         self.assertEqual(rc_dd, 1)
 
+    def test_rejects_unsafe_lang_and_duplicate_slide_ids(self) -> None:
+        b_bad_lang = _make_bundle(self.repo / "b-lang", bundle_id="badlang", lang="../ru")
+        with self.assertRaisesRegex(ValueError, "invalid 'lang' value"):
+            slidecast_pack.pack_slidecast(
+                [b_bad_lang],
+                out_path=self.repo / "out/badlang.slidecast.json",
+                pack_id="badlang",
+            )
+
+        b_dup_id = _make_bundle(
+            self.repo / "b-dup",
+            bundle_id="dup",
+            lang="en",
+            slide_ids=["title", "title"],
+        )
+        with self.assertRaisesRegex(ValueError, "duplicate slide IDs"):
+            slidecast_pack.pack_slidecast(
+                [b_dup_id],
+                out_path=self.repo / "out/dup.slidecast.json",
+                pack_id="dup",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

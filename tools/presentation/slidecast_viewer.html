@@ -344,6 +344,7 @@
       playing: false,
       vttCues: [],
       audioUrl: "",
+      assetBaseUrl: location.href,
     };
 
     const els = {
@@ -689,12 +690,36 @@
       return cues;
     }
 
+    function resolveAssetUrl(relPath) {
+      if (!relPath) return "";
+      try {
+        return new URL(relPath, state.assetBaseUrl).href;
+      } catch (_err) {
+        return relPath;
+      }
+    }
+
     function sanitizeSvgNode(svgMarkup) {
       const parser = new DOMParser();
       const doc = parser.parseFromString(svgMarkup, "image/svg+xml");
       const svg = doc.documentElement;
       if (!svg || svg.nodeName.toLowerCase() !== "svg") return null;
-      svg.querySelectorAll("script").forEach(el => el.remove());
+      svg.querySelectorAll("script, foreignObject").forEach(el => el.remove());
+      const allNodes = [svg, ...svg.querySelectorAll("*")];
+      for (const el of allNodes) {
+        for (const attr of Array.from(el.attributes)) {
+          const name = attr.name.toLowerCase();
+          const val = (attr.value || "").trim().toLowerCase();
+          if (name.startsWith("on")) {
+            el.removeAttribute(attr.name);
+          } else if (
+            (name === "href" || name === "xlink:href") &&
+            (val.startsWith("javascript:") || val.startsWith("data:text/html"))
+          ) {
+            el.removeAttribute(attr.name);
+          }
+        }
+      }
       return document.importNode(svg, true);
     }
 
@@ -794,14 +819,14 @@
         }
       } else {
         const img = document.createElement("img");
-        img.src = themePayload;
+        img.src = resolveAssetUrl(themePayload);
         img.alt = slide.heading || `Slide ${state.slideIndex + 1}`;
         pEls.stage.appendChild(img);
         // Preload next slide for smooth stepping
         const nextSlide = slides[state.slideIndex + 1];
         if (nextSlide) {
           const preload = new Image();
-          preload.src = nextSlide[state.theme] || nextSlide.light || "";
+          preload.src = resolveAssetUrl(nextSlide[state.theme] || nextSlide.light || "");
         }
       }
 
@@ -857,7 +882,7 @@
           if (svgNode) shadow.appendChild(svgNode);
         } else {
           const img = document.createElement("img");
-          img.src = payload;
+          img.src = resolveAssetUrl(payload);
           img.alt = slide.heading || `Slide ${idx + 1}`;
           shadow.appendChild(img);
         }
@@ -927,7 +952,7 @@
 
         const wasPlaying = state.playing;
         pEls.audio.pause();
-        pEls.audio.src = langData.audio.file;
+        pEls.audio.src = resolveAssetUrl(langData.audio.file);
         pEls.audio.playbackRate = SPEED_OPTIONS[state.speedIndex];
 
         if (seekSlideId && Array.isArray(langData.timeline)) {
@@ -1296,6 +1321,7 @@
     const embeddedEl = document.getElementById("slidecast-data");
     const params = parseParams();
     if (params.src) {
+      state.assetBaseUrl = new URL(params.src, location.href).href;
       fetch(params.src)
         .then(r => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);

@@ -374,6 +374,11 @@
     const playerShadow = els.playerHost.attachShadow({ mode: "open" });
     playerShadow.innerHTML = `
       <style>
+        *,
+        *::before,
+        *::after {
+          box-sizing: border-box;
+        }
         :host {
           display: block;
           width: 100%;
@@ -870,11 +875,12 @@
         });
 
         const preview = document.createElement("div");
-        preview.style.aspectRatio = state.pack.aspect_ratio ? state.pack.aspect_ratio.replace(":", " / ") : "16 / 9";
         preview.style.background = "var(--background)";
+        preview.style.overflow = "hidden";
         const shadow = preview.attachShadow({ mode: "open" });
         const style = document.createElement("style");
-        style.textContent = ":host{display:block;width:100%;height:100%;} svg,img{width:100%;height:100%;display:block;object-fit:contain;}";
+        const ratioCss = state.pack.aspect_ratio ? state.pack.aspect_ratio.replace(":", " / ") : "16 / 9";
+        style.textContent = `:host{display:block;width:100%;aspect-ratio:${ratioCss};} svg,img{width:100%;height:100%;display:block;object-fit:contain;}`;
         shadow.appendChild(style);
         const payload = slide[state.theme] || slide.light || slide.dark || "";
         if (state.pack.slide_format === "svg") {

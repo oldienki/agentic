@@ -18,9 +18,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-COMMON_VERSION = "1.1.0"
+COMMON_VERSION = "1.2.0"
 TTS_CACHE_VERSION = "1.0.0"
-SUPPORTED_FORMATS = {"mp3", "opus", "wav", "mp4"}
+SLIDECAST_SCHEMA_VERSION = 1
+SUPPORTED_FORMATS = {"mp3", "opus", "wav", "mp4", "slidecast"}
 TARGET_SAMPLE_RATE = 24000
 VIDEO_FPS = 24
 VIDEO_TIMESCALE = 24000
@@ -491,6 +492,69 @@ def _verified_slide_path(slides_dir: Path, filename: str) -> Path:
     return p
 
 
+def load_slidecast_manifest(
+    repo_root: Path,
+    presentation_name: str,
+) -> tuple[Path, dict[str, Any]] | None:
+    """Load and validate a presentation's silent slidecast.json v1 bundle."""
+    bundle_dir = (repo_root / "output" / "slidecasts" / presentation_name).resolve()
+    if not is_within_roots(bundle_dir, [repo_root]):
+        raise ValueError(f"Presentation slidecast path escapes repo root: {presentation_name}")
+    manifest_file = bundle_dir / "slidecast.json"
+    if not manifest_file.is_file():
+        return None
+    data = json.loads(manifest_file.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("schema_version") != SLIDECAST_SCHEMA_VERSION:
+        raise ValueError(
+            f"Unsupported or invalid slidecast.json schema in {manifest_file} "
+            f"(expected schema_version={SLIDECAST_SCHEMA_VERSION})"
+        )
+    slides = data.get("slides")
+    if not isinstance(slides, list) or not slides:
+        raise ValueError(f"slidecast.json contains no slides: {manifest_file}")
+    for slide in slides:
+        files_map = slide.get("files") if isinstance(slide, dict) else None
+        if not isinstance(files_map, dict) or not files_map:
+            raise ValueError(f"Slide entry missing files map in {manifest_file}")
+        for theme_slot, rel_file in files_map.items():
+            resolved = (bundle_dir / str(rel_file)).resolve()
+            if not is_within_roots(resolved, [bundle_dir]):
+                raise ValueError(
+                    f"Slide file path escapes bundle directory ({theme_slot}): '{rel_file}'"
+                )
+            if not resolved.is_file():
+                raise FileNotFoundError(f"Slide file missing in bundle ({theme_slot}): {resolved}")
+    return bundle_dir, data
+
+
+def resolve_slidecast_ref(ref: str, slides: list[dict[str, Any]]) -> str:
+    """Resolve a <!-- slide: ... --> cue against slidecast.json slides into a canonical slide ID."""
+    cleaned = ref.strip()
+    low = cleaned.lower()
+
+    if low in ("title", "cover"):
+        for s in slides:
+            if str(s.get("id") or "") == "title":
+                return "title"
+        return str(slides[0]["id"])
+
+    if cleaned.isdigit():
+        num = int(cleaned)
+        for s in slides:
+            if int(s.get("index", -1)) == num:
+                return str(s["id"])
+        raise ValueError(f"Slide number {num} out of range (1..{len(slides)})")
+
+    for s in slides:
+        if str(s.get("id") or "") == cleaned:
+            return cleaned
+
+    sample = ", ".join(str(s.get("id")) for s in slides[:8])
+    raise ValueError(
+        f"Slide reference '{ref}' not found in slidecast manifest (examples: {sample})"
+    )
+
+
 def count_words(text: str) -> int:
     return len(re.findall(r"[A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9'_-]*", text))
 
@@ -514,8 +578,11 @@ def lint_script(
 
     if "mp4" in cfg.formats and not cfg.presentation:
         errors.append("format 'mp4' requires deepdive.presentation to be set in DeepDive.toml")
+    if "slidecast" in cfg.formats and not cfg.presentation:
+        errors.append("format 'slidecast' requires deepdive.presentation to be set in DeepDive.toml")
 
     slides_loaded: tuple[Path, list[dict[str, Any]]] | None = None
+    slidecast_loaded: tuple[Path, dict[str, Any]] | None = None
     if cfg.presentation and repo_root is not None:
         pres_manifest = (
             repo_root / "docs" / "presentations" / "src" / cfg.presentation / "Presentation.toml"
@@ -524,23 +591,37 @@ def lint_script(
             errors.append(
                 f"linked presentation '{cfg.presentation}' not found (expected {pres_manifest})"
             )
-        slides_loaded = load_slides_manifest(repo_root, cfg.presentation)
-        if slide_items and slides_loaded:
-            s_dir, s_list = slides_loaded
-            for si in slide_items:
-                try:
-                    resolve_slide_ref(si.slide_ref, s_dir, s_list)
-                except (ValueError, FileNotFoundError) as exc:
-                    errors.append(f"{si.segment_file}:{si.line_no}: {exc}")
+        try:
+            slidecast_loaded = load_slidecast_manifest(repo_root, cfg.presentation)
+        except (ValueError, FileNotFoundError, json.JSONDecodeError) as exc:
+            errors.append(f"invalid presentation slidecast '{cfg.presentation}': {exc}")
+        if slidecast_loaded is None:
+            slides_loaded = load_slides_manifest(repo_root, cfg.presentation)
+        if slide_items:
+            if slidecast_loaded is not None:
+                sc_slides = slidecast_loaded[1]["slides"]
+                for si in slide_items:
+                    try:
+                        resolve_slidecast_ref(si.slide_ref, sc_slides)
+                    except ValueError as exc:
+                        errors.append(f"{si.segment_file}:{si.line_no}: {exc}")
+            elif slides_loaded is not None:
+                s_dir, s_list = slides_loaded
+                for si in slide_items:
+                    try:
+                        resolve_slide_ref(si.slide_ref, s_dir, s_list)
+                    except (ValueError, FileNotFoundError) as exc:
+                        errors.append(f"{si.segment_file}:{si.line_no}: {exc}")
 
     words_by_speaker: dict[str, int] = {}
     total_words = 0
     seen_slide_marker = False
     cur_slide_label = "slide 1 (implicit)"
     cur_slide_words = 0
+    expects_slides = bool(cfg.presentation) or ("mp4" in cfg.formats) or ("slidecast" in cfg.formats)
 
     def check_slide_pacing(label: str, words_on_slide: int) -> None:
-        if not (cfg.presentation or "mp4" in cfg.formats):
+        if not expects_slides:
             return
         est_secs = words_on_slide / 2.5  # ~150 wpm = 2.5 words/sec
         if est_secs > cfg.lint.max_slide_secs:
@@ -562,7 +643,7 @@ def lint_script(
             continue
 
         loc = f"{it.segment_file}:{it.line_no}"
-        if (cfg.presentation or "mp4" in cfg.formats) and not seen_slide_marker and total_words == 0:
+        if expects_slides and not seen_slide_marker and total_words == 0:
             warnings.append(
                 f"{loc}: no initial '<!-- slide: ... -->' before first turn (will default to slide 1)"
             )
@@ -706,17 +787,31 @@ def format_srt_timestamp(secs: float) -> str:
     return f"{hours:02d}:{minutes:02d}:{seconds:02d},{ms:03d}"
 
 
-def build_srt_content(subtitles: list[tuple[float, float, str, str]]) -> str:
-    """Generate clean 2-line-wrapped SRT subtitles from (start, end, speaker, raw_text)."""
-    blocks: list[str] = []
-    idx = 1
+def format_vtt_timestamp(secs: float) -> str:
+    ms_total = max(0, int(round(secs * 1000)))
+    hours, rem = divmod(ms_total, 3600_000)
+    minutes, rem = divmod(rem, 60_000)
+    seconds, ms = divmod(rem, 1000)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}.{ms:03d}"
+
+
+def _escape_vtt(val: str) -> str:
+    return val.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _iter_subtitle_cues(
+    subtitles: list[tuple[float, float, str, str]],
+    *,
+    include_speaker_prefix: bool,
+) -> list[tuple[float, float, str, str]]:
+    """Split turns into proportional 2-line caption cues."""
+    cues: list[tuple[float, float, str, str]] = []
     for start, end, speaker, raw_text in subtitles:
         clean = strip_markdown_syntax(raw_text)
         if not clean or end <= start:
             continue
-        prefixed = f"{speaker}: {clean}"
-        wrapped_lines = textwrap.wrap(prefixed, width=78)
-        # Split long turns into proportional multi-cue captions (2 lines per cue)
+        source_text = f"{speaker}: {clean}" if include_speaker_prefix else clean
+        wrapped_lines = textwrap.wrap(source_text, width=78)
         pairs = [wrapped_lines[i : i + 2] for i in range(0, len(wrapped_lines), 2)]
         total_chars = max(1, sum(len(" ".join(p)) for p in pairs))
         cur_t = start
@@ -728,13 +823,38 @@ def build_srt_content(subtitles: list[tuple[float, float, str, str]]) -> str:
             else:
                 frac = len(" ".join(pair)) / total_chars
                 next_t = min(end, cur_t + dur * frac)
-            blocks.append(
-                f"{idx}\n"
-                f"{format_srt_timestamp(cur_t)} --> {format_srt_timestamp(next_t)}\n"
-                f"{chunk_text}\n"
-            )
-            idx += 1
+            cues.append((cur_t, next_t, speaker, chunk_text))
             cur_t = next_t
+    return cues
+
+
+def build_srt_content(subtitles: list[tuple[float, float, str, str]]) -> str:
+    """Generate clean 2-line-wrapped SRT subtitles from (start, end, speaker, raw_text)."""
+    blocks: list[str] = []
+    for idx, (cur_t, next_t, _speaker, chunk_text) in enumerate(
+        _iter_subtitle_cues(subtitles, include_speaker_prefix=True),
+        start=1,
+    ):
+        blocks.append(
+            f"{idx}\n"
+            f"{format_srt_timestamp(cur_t)} --> {format_srt_timestamp(next_t)}\n"
+            f"{chunk_text}\n"
+        )
+    return "\n".join(blocks)
+
+
+def build_vtt_content(subtitles: list[tuple[float, float, str, str]]) -> str:
+    """Generate UTF-8 WebVTT subtitles with <v Speaker> voice tags."""
+    blocks = ["WEBVTT\n"]
+    for cur_t, next_t, speaker, chunk_text in _iter_subtitle_cues(
+        subtitles, include_speaker_prefix=False
+    ):
+        esc_speaker = _escape_vtt(speaker)
+        esc_text = _escape_vtt(chunk_text)
+        blocks.append(
+            f"{format_vtt_timestamp(cur_t)} --> {format_vtt_timestamp(next_t)}\n"
+            f"<v {esc_speaker}>{esc_text}\n"
+        )
     return "\n".join(blocks)
 
 
@@ -818,6 +938,24 @@ def assemble_audio(
             cmd.extend(["-c:a", "libmp3lame", "-b:a", "128k", "-f", "mp3", str(tmp_out)])
         elif fmt == "opus":
             cmd.extend(["-c:a", "libopus", "-b:a", "64k", "-f", "ogg", str(tmp_out)])
+        elif fmt == "m4a":
+            cmd.extend(
+                [
+                    "-c:a",
+                    "aac",
+                    "-ar",
+                    "48000",
+                    "-ac",
+                    "1",
+                    "-b:a",
+                    "96k",
+                    "-movflags",
+                    "+faststart",
+                    "-f",
+                    "mp4",
+                    str(tmp_out),
+                ]
+            )
         elif fmt == "wav":
             cmd.extend(["-c:a", "pcm_s16le", "-f", "wav", str(tmp_out)])
         else:
@@ -843,6 +981,191 @@ def merge_consecutive_slide_cues(cues: list[tuple[Path, float]]) -> list[tuple[P
         else:
             merged.append((png, dur))
     return merged
+
+
+def merge_consecutive_slide_id_cues(
+    cues: list[tuple[str, int, float]],
+) -> list[tuple[str, int, float]]:
+    """Merge consecutive (slide_id, chapter_index, duration_secs) cues with identical slide+chapter."""
+    merged: list[tuple[str, int, float]] = []
+    for slide_id, chapter_idx, dur in cues:
+        if dur <= 0:
+            continue
+        if merged and merged[-1][0] == slide_id and merged[-1][1] == chapter_idx:
+            merged[-1] = (slide_id, chapter_idx, merged[-1][2] + dur)
+        else:
+            merged.append((slide_id, chapter_idx, dur))
+    return merged
+
+
+def atomic_replace_dir(staged_dir: Path, target_dir: Path) -> None:
+    """Atomically swap a staged directory into target_dir with backup rollback on failure."""
+    target_dir.parent.mkdir(parents=True, exist_ok=True)
+    backup_dir: Path | None = None
+    if target_dir.exists():
+        backup_dir = target_dir.with_name(f".{target_dir.name}.{os.getpid()}.bak")
+        if backup_dir.exists():
+            shutil.rmtree(backup_dir)
+        os.rename(target_dir, backup_dir)
+    try:
+        os.rename(staged_dir, target_dir)
+    except Exception:
+        if backup_dir is not None and backup_dir.exists() and not target_dir.exists():
+            os.rename(backup_dir, target_dir)
+        raise
+    else:
+        if backup_dir is not None and backup_dir.exists():
+            shutil.rmtree(backup_dir)
+
+
+def assemble_slidecast(
+    *,
+    cfg: DeepDiveConfig,
+    engine_name: str,
+    source_bundle_dir: Path,
+    source_manifest: dict[str, Any],
+    clip_paths: list[Path],
+    slide_id_cues: list[tuple[str, int, float]],
+    chapters: list[tuple[str, str, int, int]],
+    subtitles: list[tuple[float, float, str, str]],
+    total_duration_secs: float,
+    output_dir: Path,
+    normalize_loudness: bool,
+    metadata: dict[str, str],
+) -> tuple[int, int]:
+    """Assemble a narrated Slidecast bundle directory atomically; return (timeline_count, chapter_count)."""
+    merged = merge_consecutive_slide_id_cues(slide_id_cues)
+    if not merged:
+        raise RuntimeError("No slide cues available for slidecast assembly")
+
+    total_duration_ms = max(1, int(round(total_duration_secs * 1000)))
+
+    # Build monotonic integer-ms timeline whose final end_ms matches total_duration_ms
+    timeline: list[dict[str, Any]] = []
+    cum_secs = 0.0
+    prev_end_ms = 0
+    for idx, (slide_id, chapter_idx, dur) in enumerate(merged):
+        cum_secs += dur
+        if idx == len(merged) - 1:
+            end_ms = total_duration_ms
+        else:
+            end_ms = max(prev_end_ms + 1, min(total_duration_ms - 1, int(round(cum_secs * 1000))))
+        if end_ms <= prev_end_ms:
+            continue
+        timeline.append(
+            {
+                "start_ms": prev_end_ms,
+                "end_ms": end_ms,
+                "slide_id": slide_id,
+                "chapter_index": chapter_idx,
+            }
+        )
+        prev_end_ms = end_ms
+    if timeline:
+        timeline[-1]["end_ms"] = total_duration_ms
+
+    # Map each chapter index to its first active slide_id
+    first_slide_by_chapter: dict[int, str] = {}
+    for entry in timeline:
+        ch_i = int(entry["chapter_index"])
+        if ch_i not in first_slide_by_chapter:
+            first_slide_by_chapter[ch_i] = str(entry["slide_id"])
+
+    chapter_entries: list[dict[str, Any]] = []
+    for idx, (seg_file, ch_title, start_ms, end_ms) in enumerate(chapters, start=1):
+        if end_ms <= start_ms:
+            continue
+        chapter_entries.append(
+            {
+                "index": idx,
+                "id": seg_file,
+                "title": ch_title,
+                "slide_id": first_slide_by_chapter.get(idx, str(timeline[0]["slide_id"])),
+                "start_ms": start_ms,
+                "end_ms": min(end_ms, total_duration_ms),
+            }
+        )
+
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    staging_dir = output_dir.with_name(f".{output_dir.name}.{os.getpid()}.tmp")
+    if staging_dir.exists():
+        shutil.rmtree(staging_dir)
+    staging_dir.mkdir(parents=True, exist_ok=True)
+
+    try:
+        # 1. Copy dual-theme slide assets from source presentation bundle
+        for slide in source_manifest["slides"]:
+            for rel_file in slide["files"].values():
+                src_file = (source_bundle_dir / str(rel_file)).resolve()
+                dst_file = (staging_dir / str(rel_file)).resolve()
+                if not is_within_roots(src_file, [source_bundle_dir]):
+                    raise ValueError(f"Source slide path escapes bundle: {rel_file}")
+                if not is_within_roots(dst_file, [staging_dir]):
+                    raise ValueError(f"Target slide path escapes staging bundle: {rel_file}")
+                dst_file.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src_file, dst_file)
+
+        # 2. Encode mono AAC audio track
+        assemble_audio(
+            clip_paths,
+            staging_dir / "audio.m4a",
+            "m4a",
+            normalize_loudness=normalize_loudness,
+            metadata=metadata,
+        )
+
+        # 3. Write WebVTT subtitles
+        (staging_dir / "subtitles.vtt").write_text(
+            build_vtt_content(subtitles),
+            encoding="utf-8",
+        )
+
+        # 4. Write narrated slidecast.json v1
+        narrated_manifest: dict[str, Any] = {
+            "schema_version": SLIDECAST_SCHEMA_VERSION,
+            "id": cfg.slug,
+            "lang": cfg.lang,
+            "mode": "deepdive",
+            "engine": engine_name,
+            "presentation": cfg.presentation,
+            "slide_format": source_manifest.get("slide_format", "webp"),
+            "aspect_ratio": source_manifest.get("aspect_ratio", "16:9"),
+            "width": source_manifest.get("width", 0),
+            "height": source_manifest.get("height", 0),
+            "themes": list(source_manifest.get("themes") or ["light", "dark"]),
+            "title": cfg.title,
+            "subtitle": cfg.subtitle,
+            "author": cfg.author,
+            "date": cfg.date,
+            "audio": {
+                "file": "audio.m4a",
+                "codec": "aac",
+                "sample_rate": 48000,
+                "channels": 1,
+                "duration_ms": total_duration_ms,
+            },
+            "subtitles": {
+                "file": "subtitles.vtt",
+                "format": "webvtt",
+                "lang": cfg.lang,
+            },
+            "slides": source_manifest["slides"],
+            "chapters": chapter_entries,
+            "timeline": timeline,
+        }
+        if source_manifest.get("master"):
+            narrated_manifest["master"] = source_manifest["master"]
+
+        (staging_dir / "slidecast.json").write_text(
+            json.dumps(narrated_manifest, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        atomic_replace_dir(staging_dir, output_dir)
+    finally:
+        if staging_dir.exists():
+            shutil.rmtree(staging_dir)
+
+    return len(timeline), len(chapter_entries)
 
 
 def _run_ffmpeg(cmd: list[str], label: str) -> None:
@@ -1129,7 +1452,7 @@ def compute_inputs_hash(
     if slide_paths:
         for sp in sorted(set(slide_paths)):
             if sp.is_file():
-                h.update(f"SLIDE:{sp.name}\n".encode("utf-8"))
+                h.update(f"SLIDE:{sp.parent.name}/{sp.name}\n".encode("utf-8"))
                 h.update(sp.read_bytes())
                 h.update(b"\n")
     return h.hexdigest()
@@ -1189,6 +1512,7 @@ def run_engine_pipeline(
             raise ValueError(f"Unsupported format: {fmt}")
 
     needs_video = "mp4" in formats
+    needs_slidecast = "slidecast" in formats
     slides_dir: Path | None = None
     slides_list: list[dict[str, Any]] = []
     if needs_video:
@@ -1202,6 +1526,19 @@ def run_engine_pipeline(
             )
         slides_dir, slides_list = loaded_slides
 
+    source_bundle_dir: Path | None = None
+    source_sc_manifest: dict[str, Any] | None = None
+    if needs_slidecast:
+        if not cfg.presentation:
+            raise ValueError("Format 'slidecast' requires deepdive.presentation in DeepDive.toml")
+        loaded_sc = load_slidecast_manifest(repo_root, cfg.presentation)
+        if not loaded_sc:
+            raise FileNotFoundError(
+                f"Slidecast bundle not found for presentation '{cfg.presentation}'. "
+                f"Run: python3 agentic/tools/presentation/presentation.py build {cfg.presentation} --formats slidecast"
+            )
+        source_bundle_dir, source_sc_manifest = loaded_sc
+
     # Pre-resolve all slide references before spending time on TTS
     resolved_slide_refs: dict[tuple[str, int], Path] = {}
     default_slide_path: Path | None = None
@@ -1211,6 +1548,17 @@ def run_engine_pipeline(
             if it.kind == "slide":
                 resolved_slide_refs[(it.segment_file, it.line_no)] = resolve_slide_ref(
                     it.slide_ref, slides_dir, slides_list
+                )
+
+    resolved_slidecast_refs: dict[tuple[str, int], str] = {}
+    default_slide_id: str | None = None
+    if needs_slidecast and source_sc_manifest is not None:
+        sc_slides = source_sc_manifest["slides"]
+        default_slide_id = resolve_slidecast_ref("1", sc_slides)
+        for it in items:
+            if it.kind == "slide":
+                resolved_slidecast_refs[(it.segment_file, it.line_no)] = resolve_slidecast_ref(
+                    it.slide_ref, sc_slides
                 )
 
     doc_cache = cache_dir / cfg.slug
@@ -1224,18 +1572,34 @@ def run_engine_pipeline(
     if default_slide_path:
         used_slide_paths.append(default_slide_path)
 
+    slidecast_input_paths: list[Path] = []
+    if needs_slidecast and source_bundle_dir is not None and source_sc_manifest is not None:
+        slidecast_input_paths.append(source_bundle_dir / "slidecast.json")
+        for slide in source_sc_manifest["slides"]:
+            for rel_file in slide["files"].values():
+                slidecast_input_paths.append((source_bundle_dir / str(rel_file)).resolve())
+
     audio_hash = compute_inputs_hash(cfg, engine_name, engine_version, items)
     video_hash = compute_inputs_hash(
         cfg, engine_name, engine_version, items, slide_paths=used_slide_paths
     )
+    slidecast_hash = compute_inputs_hash(
+        cfg, engine_name, engine_version, items, slide_paths=slidecast_input_paths
+    )
 
     if action == "preview":
         suffix = f"-{Path(only_segment).stem}" if only_segment else ""
-        expected_outputs = {fmt: doc_cache / f"preview{suffix}.{fmt}" for fmt in formats}
+        expected_outputs = {
+            fmt: (doc_cache / f"preview{suffix}.slidecast" if fmt == "slidecast" else doc_cache / f"preview{suffix}.{fmt}")
+            for fmt in formats
+        }
         state_file: Path | None = None
     else:
         output_dir.mkdir(parents=True, exist_ok=True)
-        expected_outputs = {fmt: output_dir / f"{cfg.slug}.{fmt}" for fmt in formats}
+        expected_outputs = {
+            fmt: (output_dir / f"{cfg.slug}.slidecast" if fmt == "slidecast" else output_dir / f"{cfg.slug}.{fmt}")
+            for fmt in formats
+        }
         state_file = doc_cache / "build-state.json"
 
     state_data: dict[str, Any] = {"engine": engine_name, "version": engine_version, "formats": {}}
@@ -1251,9 +1615,15 @@ def run_engine_pipeline(
     to_build: dict[str, Path] = {}
     up_to_date: list[str] = []
     for fmt, out_path in expected_outputs.items():
-        target_hash = video_hash if fmt == "mp4" else audio_hash
+        if fmt == "mp4":
+            target_hash = video_hash
+        elif fmt == "slidecast":
+            target_hash = slidecast_hash
+        else:
+            target_hash = audio_hash
         prev_entry = formats_state.get(fmt) or {}
-        if state_file and not force and prev_entry.get("inputs_hash") == target_hash and out_path.is_file():
+        exists = (out_path / "slidecast.json").is_file() if fmt == "slidecast" else out_path.is_file()
+        if state_file and not force and prev_entry.get("inputs_hash") == target_hash and exists:
             try:
                 up_to_date.append(str(out_path.relative_to(repo_root)))
             except ValueError:
@@ -1267,18 +1637,23 @@ def run_engine_pipeline(
     if up_to_date:
         print(f"[up-to-date] {cfg.slug}: skipped unchanged ({', '.join(up_to_date)})")
 
-    # Synthesize (or reuse cached) clips and build exact audio/video timeline
+    # Synthesize (or reuse cached) clips and build exact audio/video/slidecast timeline
     clip_paths: list[Path] = []
     slide_cues: list[tuple[Path, float]] = []
+    slide_id_cues: list[tuple[str, int, float]] = []
     subtitles: list[tuple[float, float, str, str]] = []
     chapters: list[tuple[str, int, int]] = []
+    chapter_details: list[tuple[str, str, int, int]] = []
 
     prev_speaker: str | None = None
     synthesized = 0
     cache_hits = 0
     cur_time = 0.0
     cur_slide: Path | None = default_slide_path
+    cur_slide_id: str | None = default_slide_id
     cur_chapter_title: str | None = None
+    cur_chapter_file: str = ""
+    cur_chapter_index = 0
     cur_chapter_start_ms = 0
 
     def append_clip(path: Path) -> float:
@@ -1287,6 +1662,8 @@ def run_engine_pipeline(
         clip_paths.append(path)
         if needs_video and cur_slide is not None:
             slide_cues.append((cur_slide, dur))
+        if needs_slidecast and cur_slide_id is not None:
+            slide_id_cues.append((cur_slide_id, max(1, cur_chapter_index), dur))
         cur_time += dur
         return dur
 
@@ -1294,6 +1671,8 @@ def run_engine_pipeline(
         if it.kind == "slide":
             if needs_video:
                 cur_slide = resolved_slide_refs[(it.segment_file, it.line_no)]
+            if needs_slidecast:
+                cur_slide_id = resolved_slidecast_refs[(it.segment_file, it.line_no)]
             continue
 
         if it.kind == "segment_break":
@@ -1302,7 +1681,11 @@ def run_engine_pipeline(
                 write_silence_wav(sil, it.pause_ms)
                 append_clip(sil)
             if cur_chapter_title is not None:
-                chapters.append((cur_chapter_title, cur_chapter_start_ms, int(round(cur_time * 1000))))
+                end_ms = int(round(cur_time * 1000))
+                chapters.append((cur_chapter_title, cur_chapter_start_ms, end_ms))
+                chapter_details.append((cur_chapter_file, cur_chapter_title, cur_chapter_start_ms, end_ms))
+            cur_chapter_index += 1
+            cur_chapter_file = it.segment_file
             cur_chapter_title = it.segment_title
             cur_chapter_start_ms = int(round(cur_time * 1000))
             prev_speaker = None
@@ -1345,7 +1728,9 @@ def run_engine_pipeline(
         prev_speaker = it.speaker
 
     if cur_chapter_title is not None:
-        chapters.append((cur_chapter_title, cur_chapter_start_ms, int(round(cur_time * 1000))))
+        end_ms = int(round(cur_time * 1000))
+        chapters.append((cur_chapter_title, cur_chapter_start_ms, end_ms))
+        chapter_details.append((cur_chapter_file, cur_chapter_title, cur_chapter_start_ms, end_ms))
 
     meta = {
         "title": cfg.title,
@@ -1370,6 +1755,23 @@ def run_engine_pipeline(
             )
             merged_count = len(merge_consecutive_slide_cues(slide_cues))
             extra = f", {merged_count} slides, {len(chapters)} chapters"
+        elif fmt == "slidecast":
+            assert source_bundle_dir is not None and source_sc_manifest is not None
+            tl_count, ch_count = assemble_slidecast(
+                cfg=cfg,
+                engine_name=engine_name,
+                source_bundle_dir=source_bundle_dir,
+                source_manifest=source_sc_manifest,
+                clip_paths=clip_paths,
+                slide_id_cues=slide_id_cues,
+                chapters=chapter_details,
+                subtitles=subtitles,
+                total_duration_secs=cur_time,
+                output_dir=out_path,
+                normalize_loudness=cfg.normalize_loudness,
+                metadata=meta,
+            )
+            extra = f", {tl_count} timeline cue(s), {ch_count} chapters"
         else:
             assemble_audio(
                 clip_paths,
@@ -1389,7 +1791,12 @@ def run_engine_pipeline(
             f"({cur_time / 60.0:.1f} min{extra}, {synthesized} synthesized, {cache_hits} cached)"
         )
         if state_file:
-            target_hash = video_hash if fmt == "mp4" else audio_hash
+            if fmt == "mp4":
+                target_hash = video_hash
+            elif fmt == "slidecast":
+                target_hash = slidecast_hash
+            else:
+                target_hash = audio_hash
             formats_state[fmt] = {"inputs_hash": target_hash, "path": disp}
 
     if state_file:

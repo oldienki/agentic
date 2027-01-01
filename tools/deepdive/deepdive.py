@@ -20,8 +20,9 @@ AGENTIC_ROOT = SCRIPT_DIR.parent.parent
 ENGINES_DIR = SCRIPT_DIR / "engines"
 DEFAULT_SRC_REL = Path("docs/deepdives/src")
 DEFAULT_OUTPUT_REL = Path("output/deepdives")
+DEFAULT_SLIDECAST_SRC_REL = Path("output/slidecasts")
 DEFAULT_CACHE_REL = Path(".cache/deepdive")
-SUPPORTED_FORMATS = {"mp3", "opus", "wav", "mp4"}
+SUPPORTED_FORMATS = {"mp3", "opus", "wav", "mp4", "slidecast"}
 DEFAULT_DOCKER_TIMEOUT = 1800
 TIMEOUT_ENV_VAR = "DEEPDIVE_DOCKER_TIMEOUT"
 
@@ -179,6 +180,46 @@ def ensure_presentation_slides(project_root: Path, presentation_name: str) -> No
         sys.exit(f"[error] Failed to render presentation slides for '{presentation_name}'")
 
 
+def ensure_presentation_slidecast(project_root: Path, presentation_name: str) -> None:
+    """Ensure a dual-theme slidecast bundle is built and fresh for a linked presentation."""
+    pres_src = project_root / "docs" / "presentations" / "src" / presentation_name
+    if not (pres_src / "Presentation.toml").is_file():
+        sys.exit(
+            f"[error] Linked presentation '{presentation_name}' not found at {pres_src}"
+        )
+
+    slidecast_json = project_root / DEFAULT_SLIDECAST_SRC_REL / presentation_name / "slidecast.json"
+    needs_build = not slidecast_json.is_file()
+    if not needs_build:
+        bundle_mtime = slidecast_json.stat().st_mtime
+        for p in pres_src.rglob("*"):
+            if p.is_file() and p.stat().st_mtime > bundle_mtime:
+                needs_build = True
+                break
+
+    if not needs_build:
+        return
+
+    pres_cli = AGENTIC_ROOT / "tools" / "presentation" / "presentation.py"
+    if not pres_cli.is_file():
+        sys.exit(f"[error] Presentation CLI not found: {pres_cli}")
+    print(f"[slides] Building slidecast bundle for presentation '{presentation_name}'...")
+    res = subprocess.run(
+        [
+            sys.executable,
+            str(pres_cli),
+            "build",
+            presentation_name,
+            "--formats",
+            "slidecast",
+            "--project-root",
+            str(project_root),
+        ]
+    )
+    if res.returncode != 0:
+        sys.exit(f"[error] Failed to build presentation slidecast for '{presentation_name}'")
+
+
 def require_engine(engine_name: str, engines: dict[str, EngineSpec]) -> EngineSpec:
     if engine_name not in engines:
         avail = ", ".join(sorted(engines)) or "(none)"
@@ -284,6 +325,11 @@ def default_voices_toml(engine_name: str, lang: str) -> str:
             'Alex = { voice = "en_US-ryan-medium", speed = 1.0 }\n'
             'Maya = { voice = "en_US-lessac-medium", speed = 1.0 }\n'
         )
+    if lang == "es":
+        return (
+            'Alex = { voice = "em_alex", speed = 1.08 }\n'
+            'Maya = { voice = "ef_dora", speed = 1.05 }\n'
+        )
     # Default: kokoro (natural English multi-speaker)
     return (
         'Alex = { voice = "am_michael", speed = 1.24 }\n'
@@ -387,7 +433,15 @@ def cmd_list(args: argparse.Namespace) -> int:
         segs = data.get("segments") or []
         enabled = sum(1 for s in segs if (isinstance(s, str) or bool(s.get("enabled", True))))
         out_dir = read_manifest_output_dir(project_root, mf)
-        built = [f for f in fmts if (out_dir / f"{slug}.{f}").is_file()]
+        built = [
+            f
+            for f in fmts
+            if (
+                (out_dir / f"{slug}.slidecast" / "slidecast.json").is_file()
+                if f == "slidecast"
+                else (out_dir / f"{slug}.{f}").is_file()
+            )
+        ]
         built_str = ", ".join(built) if built else "not built"
         print(
             f"- {slug}: lang={lang}, engine={engine}, formats={','.join(fmts)}, "
@@ -433,10 +487,12 @@ def cmd_preview(args: argparse.Namespace) -> int:
     if args.formats:
         runner_args.extend(["--formats", args.formats])
         req_fmts = [f.strip().lower() for f in args.formats.split(",") if f.strip()]
-        if "mp4" in req_fmts:
-            pres = read_manifest_presentation(manifest_path)
-            if pres:
+        pres = read_manifest_presentation(manifest_path)
+        if pres:
+            if "mp4" in req_fmts:
                 ensure_presentation_slides(project_root, pres)
+            if "slidecast" in req_fmts:
+                ensure_presentation_slidecast(project_root, pres)
     return run_engine_container(
         engine,
         project_root,
@@ -470,10 +526,12 @@ def cmd_build(args: argparse.Namespace) -> int:
             if args.formats
             else read_manifest_formats(mf)
         )
-        if "mp4" in req_fmts:
-            pres = read_manifest_presentation(mf)
-            if pres:
+        pres = read_manifest_presentation(mf)
+        if pres:
+            if "mp4" in req_fmts:
                 ensure_presentation_slides(project_root, pres)
+            if "slidecast" in req_fmts:
+                ensure_presentation_slidecast(project_root, pres)
 
         runner_args = ["--action", "build"]
         if args.formats:
@@ -539,7 +597,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--author", default="", help="Author / show name")
     p_init.add_argument("--lang", default="en", help="Language code (default: en)")
     p_init.add_argument("--engine", default=None, help="TTS engine (default: kokoro for en, piper for ru)")
-    p_init.add_argument("--formats", default="mp3", help="Comma-separated formats: mp3,opus,wav,mp4 (default: mp3)")
+    p_init.add_argument("--formats", default="mp3", help="Comma-separated formats: mp3,opus,wav,mp4,slidecast (default: mp3)")
     p_init.add_argument("--force", action="store_true", help="Overwrite existing directory")
     p_init.set_defaults(func=cmd_init)
 
@@ -558,7 +616,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_prev.add_argument("slug", help="Deep dive slug or path")
     p_prev.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
     p_prev.add_argument("--segment", default=None, help="Synthesize only a single segment")
-    p_prev.add_argument("--formats", default=None, help="Override preview format (e.g. mp3,mp4)")
+    p_prev.add_argument("--formats", default=None, help="Override preview format (e.g. mp3,mp4,slidecast)")
     p_prev.add_argument("--image", default=None, help="Override engine Docker image")
     p_prev.add_argument("--timeout", type=int, default=None, help="Docker timeout in seconds (0 disables)")
     p_prev.set_defaults(func=cmd_preview)
@@ -567,7 +625,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_build.add_argument("slug", nargs="?", default=None, help="Deep dive slug or path")
     p_build.add_argument("--all", action="store_true", help="Build all deep dives")
     p_build.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
-    p_build.add_argument("--formats", default=None, help="Override comma-separated formats (mp3,opus,wav,mp4)")
+    p_build.add_argument("--formats", default=None, help="Override comma-separated formats (mp3,opus,wav,mp4,slidecast)")
     p_build.add_argument("--force", action="store_true", help="Rebuild even if inputs hash matches")
     p_build.add_argument("--image", default=None, help="Override engine Docker image")
     p_build.add_argument("--timeout", type=int, default=None, help="Docker timeout in seconds (0 disables)")

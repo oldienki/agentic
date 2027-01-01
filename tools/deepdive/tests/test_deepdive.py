@@ -209,5 +209,329 @@ class TestHostCLI(unittest.TestCase):
             self.assertIn("timed out after 15s", err.getvalue())
 
 
+class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name)
+        self.pres_src = self.repo / "docs" / "presentations" / "src" / "arch"
+        self.pres_src.mkdir(parents=True)
+        (self.pres_src / "Presentation.toml").write_text(
+            '[presentation]\ntitle = "Arch"\nformats = ["slidecast"]\n[[segments]]\nfile = "intro.md"\n',
+            encoding="utf-8",
+        )
+        self.src_bundle = self.repo / "output" / "slidecasts" / "arch"
+        (self.src_bundle / "slides" / "light").mkdir(parents=True)
+        (self.src_bundle / "slides" / "dark").mkdir(parents=True)
+        (self.src_bundle / "slides" / "light" / "01.webp").write_bytes(b"WEBP-L1")
+        (self.src_bundle / "slides" / "light" / "02.webp").write_bytes(b"WEBP-L2")
+        (self.src_bundle / "slides" / "dark" / "01.webp").write_bytes(b"WEBP-D1")
+        (self.src_bundle / "slides" / "dark" / "02.webp").write_bytes(b"WEBP-D2")
+
+        import json
+
+        (self.src_bundle / "slidecast.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "id": "arch",
+                    "lang": "es",
+                    "master": "arch-ru",
+                    "mode": "deck",
+                    "engine": "marp",
+                    "slide_format": "webp",
+                    "aspect_ratio": "16:9",
+                    "width": 1600,
+                    "height": 900,
+                    "themes": ["light", "dark"],
+                    "title": "Arch ES",
+                    "slides": [
+                        {
+                            "id": "title",
+                            "index": 1,
+                            "heading": "Arch ES",
+                            "chapter_index": 0,
+                            "notes": "",
+                            "files": {
+                                "light": "slides/light/01.webp",
+                                "dark": "slides/dark/01.webp",
+                            },
+                        },
+                        {
+                            "id": "intro.md#1",
+                            "index": 2,
+                            "heading": "Overview",
+                            "chapter_index": 1,
+                            "notes": "Notes",
+                            "files": {
+                                "light": "slides/light/02.webp",
+                                "dark": "slides/dark/02.webp",
+                            },
+                        },
+                    ],
+                    "chapters": [
+                        {"index": 1, "id": "intro.md", "title": "Intro", "slide_id": "intro.md#1"}
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        self.dd_src = self.repo / "docs" / "deepdives" / "src" / "arch"
+        self.dd_src.mkdir(parents=True)
+        (self.dd_src / "DeepDive.toml").write_text(
+            '[deepdive]\n'
+            'title = "Arch Deep Dive"\n'
+            'lang = "es"\n'
+            'engine = "kokoro"\n'
+            'formats = ["slidecast"]\n'
+            'presentation = "arch"\n'
+            'turn_pause_ms = 100\n'
+            'same_speaker_pause_ms = 50\n'
+            'segment_pause_ms = 200\n\n'
+            '[voices]\n'
+            'Alex = { voice = "em_alex", speed = 1.08 }\n'
+            'Maya = { voice = "ef_dora", speed = 1.05 }\n\n'
+            '[lint]\n'
+            'min_words = 5\n\n'
+            '[[segments]]\n'
+            'file = "intro.md"\n'
+            'title = "Apertura"\n',
+            encoding="utf-8",
+        )
+        (self.dd_src / "intro.md").write_text(
+            "<!-- slide: title -->\n"
+            "**Alex:** Hola equipo, hoy revisamos la arquitectura.\n\n"
+            "**Maya:** Vamos paso a paso sin perder detalles.\n\n"
+            "<!-- slide: intro.md#1 -->\n"
+            "**Alex:** Aquí vemos el flujo principal del sistema.\n",
+            encoding="utf-8",
+        )
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_vtt_formatting_escaping_and_spanish_voice_defaults(self) -> None:
+        vtt = common.build_vtt_content(
+            [(0.0, 2.5, "Alex & Co", "Use `<tag>` & check **bold** text.")]
+        )
+        self.assertTrue(vtt.startswith("WEBVTT\n\n"))
+        self.assertIn("00:00:00.000 --> 00:00:02.500", vtt)
+        self.assertIn("<v Alex &amp; Co>Use &lt;tag&gt; &amp; check bold text.", vtt)
+
+        es_voices = cli.default_voices_toml("kokoro", "es")
+        self.assertIn("em_alex", es_voices)
+        self.assertIn("ef_dora", es_voices)
+
+        rc = cli.main(
+            ["init", "ep-es", "--project-root", str(self.repo), "--lang", "es", "--formats", "slidecast"]
+        )
+        self.assertEqual(rc, 0)
+        mf_text = (self.repo / "docs" / "deepdives" / "src" / "ep-es" / "DeepDive.toml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("em_alex", mf_text)
+        self.assertIn('"slidecast"', mf_text)
+
+    def test_slidecast_pipeline_build_preview_up_to_date_and_list(self) -> None:
+        import contextlib, io, json
+        from unittest import mock
+
+        cache_dir = self.repo / ".cache" / "deepdive"
+        out_dir = self.repo / "output" / "deepdives"
+        ffmpeg_cmds: list[list[str]] = []
+
+        def fake_synth(_text: str, _voice: common.VoiceSpec, out_wav: Path) -> None:
+            common.write_silence_wav(out_wav, 500)
+
+        def fake_norm(raw_wav: Path, dst_wav: Path, sample_rate: int = common.TARGET_SAMPLE_RATE) -> None:
+            dst_wav.write_bytes(raw_wav.read_bytes())
+
+        def fake_ffmpeg_run(cmd: list[str], **_kwargs):
+            ffmpeg_cmds.append(cmd)
+            Path(cmd[-1]).write_bytes(b"FTYPM4A")
+            return mock.Mock(returncode=0, stderr="")
+
+        with (
+            mock.patch.object(common, "normalize_clip_wav", side_effect=fake_norm),
+            mock.patch.object(common.shutil, "which", return_value="/usr/bin/ffmpeg"),
+            mock.patch.object(common.subprocess, "run", side_effect=fake_ffmpeg_run),
+        ):
+            rc = common.run_engine_pipeline(
+                engine_name="kokoro",
+                engine_version="1.0.0",
+                synthesize_fn=fake_synth,
+                manifest_path=self.dd_src / "DeepDive.toml",
+                repo_root=self.repo,
+                cache_dir=cache_dir,
+                output_dir=out_dir,
+                action="build",
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(len(ffmpeg_cmds), 1)
+            self.assertIn("-f", ffmpeg_cmds[0])
+            self.assertIn("mp4", ffmpeg_cmds[0])
+            self.assertIn("+faststart", ffmpeg_cmds[0])
+
+            out_bundle = out_dir / "arch.slidecast"
+            self.assertTrue((out_bundle / "audio.m4a").is_file())
+            self.assertTrue((out_bundle / "subtitles.vtt").is_file())
+            self.assertTrue((out_bundle / "slides" / "light" / "01.webp").is_file())
+            self.assertTrue((out_bundle / "slides" / "dark" / "02.webp").is_file())
+
+            data = json.loads((out_bundle / "slidecast.json").read_text(encoding="utf-8"))
+            self.assertEqual(data["schema_version"], 1)
+            self.assertEqual(data["mode"], "deepdive")
+            self.assertEqual(data["master"], "arch-ru")
+            self.assertEqual(data["audio"]["file"], "audio.m4a")
+            self.assertEqual(data["subtitles"]["file"], "subtitles.vtt")
+            # Two consecutive turns on 'title' merged + one turn on 'intro.md#1' -> 2 timeline entries
+            self.assertEqual([t["slide_id"] for t in data["timeline"]], ["title", "intro.md#1"])
+            self.assertEqual(data["timeline"][0]["start_ms"], 0)
+            self.assertEqual(data["timeline"][-1]["end_ms"], data["audio"]["duration_ms"])
+            self.assertEqual(len(data["chapters"]), 1)
+            self.assertEqual(data["chapters"][0]["title"], "Apertura")
+
+            # Repeat build skips as up-to-date
+            ffmpeg_cmds.clear()
+            rc_again = common.run_engine_pipeline(
+                engine_name="kokoro",
+                engine_version="1.0.0",
+                synthesize_fn=fake_synth,
+                manifest_path=self.dd_src / "DeepDive.toml",
+                repo_root=self.repo,
+                cache_dir=cache_dir,
+                output_dir=out_dir,
+                action="build",
+            )
+            self.assertEqual(rc_again, 0)
+            self.assertEqual(ffmpeg_cmds, [])
+
+            # Preview writes to .cache/deepdive/<slug>/preview.slidecast
+            rc_prev = common.run_engine_pipeline(
+                engine_name="kokoro",
+                engine_version="1.0.0",
+                synthesize_fn=fake_synth,
+                manifest_path=self.dd_src / "DeepDive.toml",
+                repo_root=self.repo,
+                cache_dir=cache_dir,
+                output_dir=out_dir,
+                action="preview",
+                formats_override=["slidecast"],
+            )
+            self.assertEqual(rc_prev, 0)
+            self.assertTrue((cache_dir / "arch" / "preview.slidecast" / "slidecast.json").is_file())
+
+        # Host cmd_list detects built slidecast
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(cli.main(["list", "--project-root", str(self.repo)]), 0)
+        self.assertIn("built=[slidecast]", buf.getvalue())
+
+    def test_slidecast_negative_cases_and_atomic_cleanup(self) -> None:
+        import json
+        from unittest import mock
+
+        # Missing presentation rejected in lint_script
+        no_pres = self.repo / "docs" / "deepdives" / "src" / "nopres"
+        no_pres.mkdir(parents=True)
+        (no_pres / "DeepDive.toml").write_text(
+            '[deepdive]\ntitle = "No Pres"\nformats = ["slidecast"]\n'
+            '[voices]\nAlex = { voice = "am_michael" }\n'
+            '[[segments]]\nfile = "intro.md"\n',
+            encoding="utf-8",
+        )
+        (no_pres / "intro.md").write_text("**Alex:** Hello there friends.\n", encoding="utf-8")
+        cfg_np = common.parse_manifest(no_pres / "DeepDive.toml")
+        items_np, perrs_np = common.load_script(cfg_np)
+        errs_np, warns_np, _ = common.lint_script(cfg_np, items_np, perrs_np, repo_root=self.repo)
+        self.assertTrue(any("format 'slidecast' requires deepdive.presentation" in e for e in errs_np))
+        self.assertTrue(any("no initial '<!-- slide:" in w for w in warns_np))
+
+        # Invalid slide ref fails before TTS synthesis
+        (self.dd_src / "intro.md").write_text(
+            "<!-- slide: missing.md#9 -->\n**Alex:** Hola amigos todos aqui.\n",
+            encoding="utf-8",
+        )
+        synth_called = False
+
+        def fail_if_called(_t, _v, _p):
+            nonlocal synth_called
+            synth_called = True
+
+        rc_bad = common.run_engine_pipeline(
+            engine_name="kokoro",
+            engine_version="1.0.0",
+            synthesize_fn=fail_if_called,
+            manifest_path=self.dd_src / "DeepDive.toml",
+            repo_root=self.repo,
+            cache_dir=self.repo / ".cache" / "deepdive",
+            output_dir=self.repo / "output" / "deepdives",
+            action="build",
+        )
+        self.assertEqual(rc_bad, 1)
+        self.assertFalse(synth_called)
+
+        # Path traversal inside source slidecast.json rejected
+        bad_sc = json.loads((self.src_bundle / "slidecast.json").read_text(encoding="utf-8"))
+        bad_sc["slides"][0]["files"]["light"] = "../../etc/hosts"
+        (self.src_bundle / "slidecast.json").write_text(json.dumps(bad_sc), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            common.load_slidecast_manifest(self.repo, "arch")
+
+        # Restore valid slidecast.json & test ffmpeg failure cleans staging dir without breaking existing bundle
+        bad_sc["slides"][0]["files"]["light"] = "slides/light/01.webp"
+        (self.src_bundle / "slidecast.json").write_text(json.dumps(bad_sc), encoding="utf-8")
+        (self.dd_src / "intro.md").write_text(
+            "<!-- slide: title -->\n**Alex:** Hola equipo, hoy revisamos la arquitectura.\n",
+            encoding="utf-8",
+        )
+        existing = self.repo / "output" / "deepdives" / "arch.slidecast"
+        existing.mkdir(parents=True)
+        (existing / "slidecast.json").write_text('{"keep": true}\n', encoding="utf-8")
+
+        def fake_synth(_t, _v, out_wav: Path) -> None:
+            common.write_silence_wav(out_wav, 300)
+
+        def fake_norm(raw_wav: Path, dst_wav: Path, sample_rate: int = common.TARGET_SAMPLE_RATE) -> None:
+            dst_wav.write_bytes(raw_wav.read_bytes())
+
+        with (
+            mock.patch.object(common, "normalize_clip_wav", side_effect=fake_norm),
+            mock.patch.object(common.shutil, "which", return_value="/usr/bin/ffmpeg"),
+            mock.patch.object(common.subprocess, "run", return_value=mock.Mock(returncode=1, stderr="encode fail")),
+        ):
+            with self.assertRaises(RuntimeError):
+                common.run_engine_pipeline(
+                    engine_name="kokoro",
+                    engine_version="1.0.0",
+                    synthesize_fn=fake_synth,
+                    manifest_path=self.dd_src / "DeepDive.toml",
+                    repo_root=self.repo,
+                    cache_dir=self.repo / ".cache" / "deepdive",
+                    output_dir=self.repo / "output" / "deepdives",
+                    action="build",
+                    force=True,
+                )
+        self.assertIn('"keep": true', (existing / "slidecast.json").read_text(encoding="utf-8"))
+        self.assertEqual(list((self.repo / "output" / "deepdives").glob("*.tmp")), [])
+
+    def test_ensure_presentation_slidecast_skips_fresh_and_builds_missing(self) -> None:
+        from unittest import mock
+
+        with mock.patch.object(cli.subprocess, "run") as m_run:
+            # Already fresh -> should not invoke presentation.py
+            cli.ensure_presentation_slidecast(self.repo, "arch")
+            m_run.assert_not_called()
+
+            # Remove slidecast.json -> must invoke presentation.py build --formats slidecast
+            (self.src_bundle / "slidecast.json").unlink()
+            m_run.return_value = mock.Mock(returncode=0)
+            cli.ensure_presentation_slidecast(self.repo, "arch")
+            m_run.assert_called_once()
+            cmd = m_run.call_args[0][0]
+            self.assertIn("build", cmd)
+            self.assertIn("slidecast", cmd)
+
+
 if __name__ == "__main__":
     unittest.main()

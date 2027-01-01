@@ -7,7 +7,9 @@ This document defines the workflow, structure, design guidelines, and CLI toolin
 * **Source of truth:** Every presentation lives as plain-text Markdown segments and a `Presentation.toml` manifest under `docs/presentations/src/<doc-name>/`.
 * **Read-only outputs:** Compiled document artifacts (`pdf`, standalone single-file dynamic `html`, read-only `pptx`) are written to `docs/presentations/<doc-name>.<ext>`. Portable dual-theme slidecast bundles (`slidecast`) are written to `output/slidecasts/<doc-name>/` (gitignored). All edits happen in source files, never in compiled outputs.
 * **Git tracking:** Both sources (`docs/presentations/src/<doc-name>/`) and final compiled document outputs (`docs/presentations/<doc-name>.<ext>`) are committed to Git. Ephemeral caches, stitched Markdown, Mermaid SVGs, slide preview PNGs, and `output/slidecasts/` binary bundles stay gitignored.
-* **Pluggable engines:** Each presentation declares its rendering engine in `Presentation.toml` (`engine = "marp"` by default). Each engine runs in its own Docker image under `agentic/tools/presentation/engines/<engine>/` so builds are reproducible across machines and new engines (for example, Slidev or Typst) can be added without breaking existing decks.
+* **Pluggable engines:** Each presentation declares its rendering engine in `Presentation.toml`:
+  * `engine = "marp"` (default) — HTML/CSS + Chromium renderer supporting `pdf`, standalone `html`, `pptx`, `watch`, raster assets (`.png`/`.jpg`/`.webp`), and dual-theme WebP `slidecast` bundles.
+  * `engine = "typst"` — lightweight pure-vector SVG renderer dedicated strictly to dual-theme SVG `slidecast` bundles (`slide_format = "svg"`, SVGO v4 with per-slide `prefixIds`, deterministic `typst query` overflow detection without Chromium, plus PNG `preview`). Supports shared `.md` segments and native `.typ` segments (`// ---` slide divider). Rejects raster images and `pdf`/`html`/`pptx`/`watch` (use `engine = "marp"` when raster images or PDF/HTML/PPTX are needed).
 * **Visual verification is mandatory:** An agent must never ship a deck after checking Markdown alone. Render preview PNGs and inspect them visually alongside headless overflow checks.
 
 ---
@@ -60,7 +62,7 @@ author = "Engineering Team"
 date = "2026-12"                   # Optional static label (avoid volatile timestamps)
 lang = "en"                        # Default "en"; non-English decks use `<doc-name>-<lang>`
 master = ""                        # Optional: master deck name for localized parity checks (e.g. "system-architecture")
-engine = "marp"                    # Engine under agentic/tools/presentation/engines/<engine>/
+engine = "marp"                    # "marp" (pdf/html/pptx/webp slidecast) or "typst" (pure-vector SVG slidecast)
 theme = "technical-dark"           # Primary theme for pdf/html/pptx: "clean-light", "technical-dark", or .css
 aspect_ratio = "16:9"              # "16:9" or "4:3"
 formats = ["pdf", "html"]          # One or more of: "pdf", "html", "pptx", "slidecast"
@@ -238,7 +240,8 @@ When `"slidecast"` is included in `presentation.formats` (or passed via `build -
 
 * **Dual-theme verification:** `check` and `preview` default to `--theme all` when `"slidecast"` is enabled (validating overflow in both `light` and `dark` themes while keeping `.cache/presentation/<doc>/slides/manifest.json` synced to the primary theme). Use `--theme light` or `--theme dark` during rapid single-segment iteration.
 * **Speaker notes & stable IDs:** `slidecast.json` assigns deterministic IDs (`title`, `section:<segment>`, `<segment>#<n>`) and extracts human speaker notes from HTML comments while stripping Marp directives and ignoring comments inside fenced code blocks.
-* **3-language structural blueprint (`ru` / `en` / `es`):** Author one master deck first, then adapt localized decks natively per language with `presentation.master = "<master-doc>"` while keeping identical segment filenames, slide counts, slide IDs, and chapter counts. Verify 1:1 structural parity on the host (zero Docker) before building:
+* **Pure-vector Typst engine (`engine = "typst"`):** Initialize with `presentation.py init <doc> --engine typst` (defaults to `formats = ["slidecast"]` with `[themes]`). Write shared `.md` segments or native `.typ` segments (separated by `// ---` with `// note: ...` speaker notes). Only `.svg` assets and Mermaid diagrams are allowed; `typst` rejects raster assets and embedded `data:image/` payloads and checks slide overflow deterministically via `typst query`.
+* **3-language structural blueprint (`ru` / `en` / `es`):** Author one master deck first, then adapt localized decks natively per language with `presentation.master = "<master-doc>"` while keeping identical segment filenames, slide counts, slide IDs, and chapter counts. Verify 1:1 structural parity on the host (zero Docker; supports both `.md` and `.typ` segments) before building:
   ```bash
   python3 agentic/tools/presentation/presentation.py check-parity <master> <loc-1> <loc-2> --strict
   ```
@@ -251,7 +254,7 @@ All commands run from the host project root using `python3 agentic/tools/present
 
 | Command | Description |
 | :--- | :--- |
-| `build-image [--engine marp]` | Build engine Docker image locally |
+| `build-image [--engine marp\|typst\|all]` | Build engine Docker image(s) locally |
 | `init <doc-name> [options]` | Scaffold `docs/presentations/src/<doc-name>/` with `Presentation.toml` and starter segments |
 | `list` | List all presentations, engines, formats, and built artifact status |
 | `check <doc-name> [--segment f] [--variant v] [--theme default\|light\|dark\|all] [--static-only] [--strict]` | Validate TOML, assets, density budgets, and Chromium slide overflow |

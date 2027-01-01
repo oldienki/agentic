@@ -2,9 +2,10 @@
 name: presentation
 description: >-
   Create, edit, lint, check multilingual parity, visually verify, and build technical presentations
-  and dual-theme slidecast bundles from modular Markdown segments and Presentation.toml manifests
-  using Dockerized rendering engines (Marp + Mermaid). Use when the user asks to create or update a
-  slide deck, slidecast, architecture walkthrough, or presentation under docs/presentations/.
+  and dual-theme slidecast bundles from modular Markdown or Typst segments and Presentation.toml
+  manifests using Dockerized rendering engines (Marp for PDF/HTML/PPTX/WebP, Typst for pure-vector
+  SVG slidecasts, plus Mermaid). Use when the user asks to create or update a slide deck,
+  slidecast, architecture walkthrough, or presentation under docs/presentations/.
 ---
 
 # Presentation Authoring & Build Skill

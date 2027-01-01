@@ -239,6 +239,17 @@ class TestTypstRunnerSlidecastAndInvariants(unittest.TestCase):
             )
         self.assertEqual(rc_bad, 1)
 
+        # Missing slide marker count mismatch must fail check
+        missing_markers = [
+            {"id": "title", "page": 1},
+            {"id": "__end__", "page": 1},
+        ]
+        with mock.patch.object(typst_runner, "run_typst_overflow_query", return_value=missing_markers):
+            rc_miss = typst_runner.action_check(
+                cfg, self.repo, self.cache, variant=None, only_segment=None, static_only=False, strict=False
+            )
+        self.assertEqual(rc_miss, 1)
+
     def test_slidecast_svg_build_cross_loads_in_deepdive_and_handles_caching(self) -> None:
         import json
         from unittest import mock

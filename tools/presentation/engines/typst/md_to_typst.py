@@ -152,9 +152,6 @@ def _parse_table_row(line: str) -> list[str]:
 def _translate_table(header_line: str, body_lines: list[str]) -> str:
     headers = _parse_table_row(header_line)
     cols = max(1, len(headers))
-    cell_args: list[str] = []
-    for h in headers:
-        cell_args.append(f"table.header_cell[{translate_inline_markdown(h)}]")
     rows_typ: list[str] = []
     header_items = ", ".join(f"[{translate_inline_markdown(h)}]" for h in headers)
     for row_line in body_lines:

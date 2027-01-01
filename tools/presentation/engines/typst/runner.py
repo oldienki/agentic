@@ -55,7 +55,6 @@ DARK_THEMES = {"technical-dark", "dark"}
 DEFAULT_LIGHT_THEME = "clean-light"
 DEFAULT_DARK_THEME = "technical-dark"
 ALLOWED_VECTOR_EXTS = {".svg"}
-RASTER_ASSET_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".avif"}
 
 MD_IMG_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 HTML_IMG_SRC_RE = re.compile(r"(<img\b[^>]*?\bsrc=)(['\"])([^'\"]+)\2", re.IGNORECASE)
@@ -1039,6 +1038,10 @@ def detect_slide_overflows(
 
     final_page = int(end_markers[-1]["page"]) if end_markers else int(slide_markers[-1]["page"])
     overflows: list[str] = []
+    if len(slide_markers) != len(slides):
+        overflows.append(
+            f"typst query returned {len(slide_markers)} slide marker(s) for {len(slides)} stitched slide(s)"
+        )
 
     for idx, marker in enumerate(slide_markers):
         s_id = str(marker.get("id") or f"slide-{idx + 1}")

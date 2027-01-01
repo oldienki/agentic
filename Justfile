@@ -38,7 +38,7 @@ publish-presentation-image engine="marp":
     else
         img="{{presentation_image_prefix}}-{{engine}}:latest"
     fi
-    python3 tools/presentation/presentation.py build-image --engine {{engine}} --image "$img"
+    python3 tools/presentation/presentation.py build-image --engine "{{engine}}" --image "$img"
     {{docker_push}} "$img"
 
 # Idempotently bootstrap a host repository (AGENTS.md symlink, skills, project/ check)

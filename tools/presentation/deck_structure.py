@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,6 +13,8 @@ from typing import Any
 
 FENCE_OPEN_RE = re.compile(r"^([ \t]*)(`{3,}|~{3,})([^\n]*)$")
 HTML_COMMENT_RE = re.compile(r"<!--(.*?)-->", re.DOTALL)
+TYPST_LINE_NOTE_RE = re.compile(r"^\s*//\s*note\s*:\s*(.*)$", re.IGNORECASE)
+TYPST_BLOCK_NOTE_RE = re.compile(r"/\*\s*note\s*:(.*?)\*/", re.DOTALL | re.IGNORECASE)
 MARP_DIRECTIVE_RE = re.compile(
     r"^\s*_?(?:class|paginate|header|footer|style|theme|"
     r"backgroundColor|backgroundImage|backgroundPosition|"
@@ -52,6 +56,26 @@ def is_within_roots(path: Path, roots: list[Path]) -> bool:
         except ValueError:
             continue
     return False
+
+
+def atomic_replace_dir(staged_dir: Path, target_dir: Path) -> None:
+    """Atomically swap a staged directory into target_dir with backup rollback on failure."""
+    target_dir.parent.mkdir(parents=True, exist_ok=True)
+    backup_dir: Path | None = None
+    if target_dir.exists():
+        backup_dir = target_dir.with_name(f".{target_dir.name}.{os.getpid()}.bak")
+        if backup_dir.exists():
+            shutil.rmtree(backup_dir)
+        os.rename(target_dir, backup_dir)
+    try:
+        os.rename(staged_dir, target_dir)
+    except Exception:
+        if backup_dir is not None and backup_dir.exists() and not target_dir.exists():
+            os.rename(backup_dir, target_dir)
+        raise
+    else:
+        if backup_dir is not None and backup_dir.exists():
+            shutil.rmtree(backup_dir)
 
 
 def strip_yaml_frontmatter(text: str) -> tuple[str, bool]:
@@ -102,6 +126,61 @@ def split_slides(markdown: str) -> list[str]:
 
     slides.append("\n".join(buf).strip())
     return [s for s in slides if s] if len(slides) > 1 else slides
+
+
+def split_typst_slides(text: str) -> list[str]:
+    """Split a native .typ segment into slides on standalone `// ---` lines outside raw blocks."""
+    slides: list[str] = []
+    buf: list[str] = []
+    in_fence = False
+    fence_len = 0
+
+    for line in text.splitlines():
+        if not in_fence:
+            m = FENCE_OPEN_RE.match(line)
+            if m and m.group(2).startswith("`"):
+                in_fence = True
+                fence_len = len(m.group(2))
+                buf.append(line)
+                continue
+            if line.strip() == "// ---":
+                slides.append("\n".join(buf).strip())
+                buf = []
+                continue
+            buf.append(line)
+        else:
+            stripped = line.strip()
+            if stripped and set(stripped) == {"`"} and len(stripped) >= fence_len:
+                in_fence = False
+                fence_len = 0
+            buf.append(line)
+
+    slides.append("\n".join(buf).strip())
+    return [s for s in slides if s] if len(slides) > 1 else slides
+
+
+def extract_typst_speaker_notes(slide_typ: str) -> str:
+    """Extract speaker notes from `// note: ...` lines and `/* note: ... */` blocks outside raw code."""
+    outside = strip_fenced_code_blocks(slide_typ)
+    notes: list[str] = []
+    for match in TYPST_BLOCK_NOTE_RE.finditer(outside):
+        body = match.group(1).strip()
+        if body:
+            notes.append(body)
+    cleaned = TYPST_BLOCK_NOTE_RE.sub("", outside)
+    line_buf: list[str] = []
+    for line in cleaned.splitlines():
+        m = TYPST_LINE_NOTE_RE.match(line)
+        if m:
+            txt = m.group(1).strip()
+            if txt:
+                line_buf.append(txt)
+        elif line_buf:
+            notes.append("\n".join(line_buf))
+            line_buf = []
+    if line_buf:
+        notes.append("\n".join(line_buf))
+    return "\n\n".join(notes)
 
 
 def slide_id_for_parts(source_file: str, local_slide: int) -> str:
@@ -251,8 +330,12 @@ def extract_deck_structure(
                 )
             )
 
-        cleaned_text, _ = strip_yaml_frontmatter(seg_path.read_text(encoding="utf-8"))
-        raw_slides = split_slides(cleaned_text)
+        raw_text = seg_path.read_text(encoding="utf-8")
+        if seg_path.suffix.lower() == ".typ":
+            raw_slides = split_typst_slides(raw_text)
+        else:
+            cleaned_text, _ = strip_yaml_frontmatter(raw_text)
+            raw_slides = split_slides(cleaned_text)
         for local_idx in range(1, len(raw_slides) + 1):
             slides.append(
                 DeckSlideRef(

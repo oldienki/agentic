@@ -32,6 +32,7 @@ import deck_structure  # pylint: disable=wrong-import-position
 
 from deck_structure import (  # pylint: disable=wrong-import-position
     FENCE_OPEN_RE,
+    atomic_replace_dir,
     extract_speaker_notes,
     is_within_roots,
     slide_id_for_parts,
@@ -1029,26 +1030,6 @@ def convert_png_to_webp(src_png: Path, dst_webp: Path) -> None:
         raise RuntimeError(
             f"cwebp failed for {src_png.name} (exit {res.returncode}):\n{res.stderr or res.stdout}"
         )
-
-
-def atomic_replace_dir(staged_dir: Path, target_dir: Path) -> None:
-    """Atomically swap a staged directory into target_dir with backup rollback on failure."""
-    target_dir.parent.mkdir(parents=True, exist_ok=True)
-    backup_dir: Path | None = None
-    if target_dir.exists():
-        backup_dir = target_dir.with_name(f".{target_dir.name}.{os.getpid()}.bak")
-        if backup_dir.exists():
-            shutil.rmtree(backup_dir)
-        os.rename(target_dir, backup_dir)
-    try:
-        os.rename(staged_dir, target_dir)
-    except Exception:
-        if backup_dir is not None and backup_dir.exists() and not target_dir.exists():
-            os.rename(backup_dir, target_dir)
-        raise
-    else:
-        if backup_dir is not None and backup_dir.exists():
-            shutil.rmtree(backup_dir)
 
 
 def build_slidecast_chapters(

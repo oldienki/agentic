@@ -26,6 +26,14 @@ DEFAULT_PRESENTATIONS_REL = Path("docs/presentations")
 DEFAULT_SLIDECAST_REL = Path("output/slidecasts")
 DEFAULT_CACHE_REL = Path(".cache/presentation")
 SUPPORTED_FORMATS = {"pdf", "html", "pptx", "slidecast"}
+ENGINE_ALLOWED_FORMATS: dict[str, set[str]] = {
+    "marp": {"pdf", "html", "pptx", "slidecast"},
+    "typst": {"slidecast"},
+}
+ENGINE_DEFAULT_FORMATS: dict[str, str] = {
+    "marp": "pdf,html",
+    "typst": "slidecast",
+}
 DEFAULT_DOCKER_TIMEOUT = 600
 TIMEOUT_ENV_VAR = "PRESENTATION_DOCKER_TIMEOUT"
 
@@ -243,14 +251,23 @@ def cmd_init(args: argparse.Namespace) -> int:
     if src_dir.exists() and not args.force:
         sys.exit(f"[error] Presentation directory already exists: {src_dir} (use --force to overwrite)")
 
-    formats = [f.strip().lower() for f in args.formats.split(",") if f.strip()]
+    formats_raw = args.formats if args.formats is not None else ENGINE_DEFAULT_FORMATS.get(engine_name, "pdf,html")
+    formats = [f.strip().lower() for f in formats_raw.split(",") if f.strip()]
     if not formats:
-        sys.exit("[error] --formats must specify at least one format (e.g. pdf,html)")
+        sys.exit("[error] --formats must specify at least one format (e.g. pdf,html or slidecast)")
     invalid_fmts = [f for f in formats if f not in SUPPORTED_FORMATS]
     if invalid_fmts:
         sys.exit(
             f"[error] Unsupported format(s): {', '.join(invalid_fmts)} "
             f"(supported: {', '.join(sorted(SUPPORTED_FORMATS))})"
+        )
+    allowed_for_engine = ENGINE_ALLOWED_FORMATS.get(engine_name, SUPPORTED_FORMATS)
+    disallowed = [f for f in formats if f not in allowed_for_engine]
+    if disallowed:
+        hint = " Use --engine marp for pdf/html/pptx." if engine_name == "typst" else ""
+        sys.exit(
+            f"[error] Engine '{engine_name}' does not support format(s): {', '.join(disallowed)} "
+            f"(allowed: {', '.join(sorted(allowed_for_engine))}).{hint}"
         )
 
     title = args.title or doc_name.replace("-", " ").replace("_", " ").title()
@@ -261,7 +278,17 @@ def cmd_init(args: argparse.Namespace) -> int:
     (src_dir / "assets").mkdir(parents=True, exist_ok=True)
     (src_dir / "assets" / ".gitkeep").write_text("", encoding="utf-8")
 
-    engine_section = "\n[engine.marp]\nhtml = true\n" if engine_name == "marp" else ""
+    themes_section = (
+        '\n[themes]\nlight = "clean-light"\ndark = "technical-dark"\n'
+        if "slidecast" in formats
+        else ""
+    )
+    if engine_name == "marp":
+        engine_section = "\n[engine.marp]\nhtml = true\n"
+    elif engine_name == "typst":
+        engine_section = "\n[engine.typst]\n"
+    else:
+        engine_section = ""
     formats_toml = ", ".join(json.dumps(f) for f in formats)
     manifest_text = (
         "[presentation]\n"
@@ -277,6 +304,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         f"footer = {json.dumps(title, ensure_ascii=False)}\n"
         "title_slide = true\n"
         "section_slides = false\n"
+        f"{themes_section}"
         "\n"
         "[mermaid]\n"
         'theme = "auto"\n'
@@ -384,9 +412,9 @@ def cmd_check(args: argparse.Namespace) -> int:
     engines = discover_engines()
     engine = require_engine(read_manifest_engine(manifest_path), engines)
 
-    if args.static_only and engine.name == "marp":
+    runner_py = engine.dockerfile_dir / "runner.py"
+    if args.static_only and runner_py.is_file():
         # Run static checks directly on host with zero Docker overhead
-        runner_py = engine.dockerfile_dir / "runner.py"
         cmd = [
             sys.executable,
             str(runner_py),
@@ -398,6 +426,8 @@ def cmd_check(args: argparse.Namespace) -> int:
             str(project_root / DEFAULT_CACHE_REL),
             "--output-dir",
             str(project_root / DEFAULT_PRESENTATIONS_REL),
+            "--slidecast-dir",
+            str(project_root / DEFAULT_SLIDECAST_REL),
             "--action",
             "check",
             "--static-only",
@@ -530,6 +560,11 @@ def cmd_watch(args: argparse.Namespace) -> int:
     manifest_path = resolve_manifest(project_root, args.doc_name)
     engines = discover_engines()
     engine = require_engine(read_manifest_engine(manifest_path), engines)
+    if engine.name == "typst":
+        sys.exit(
+            "[error] 'watch' is not supported by the 'typst' engine "
+            "(use 'preview' or 'build', or switch to engine = 'marp' for live watch)."
+        )
 
     runner_args = ["--action", "watch", "--port", str(args.port)]
     if args.variant:
@@ -594,7 +629,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--lang", default="en", help="Document language code (default: en)")
     p_init.add_argument("--engine", default="marp", help="Rendering engine (default: marp)")
     p_init.add_argument("--theme", default="clean-light", help="Theme name (clean-light, technical-dark, or .css)")
-    p_init.add_argument("--formats", default="pdf,html", help="Comma-separated output formats (pdf,html,pptx,slidecast; default: pdf,html)")
+    p_init.add_argument("--formats", default=None, help="Comma-separated output formats (default: pdf,html for marp; slidecast for typst)")
     p_init.add_argument("--force", action="store_true", help="Overwrite existing directory")
     p_init.set_defaults(func=cmd_init)
 

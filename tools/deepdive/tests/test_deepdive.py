@@ -581,9 +581,9 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
 
         # Happy: init --speakers 3 across en/ru/es + --presentation
         for slug, lang, expected_engine, expected_names, expected_third_voice in (
-            ("trio-en", "en", "kokoro", ["Anna", "Michael", "Sam"], "am_adam"),
+            ("trio-en", "en", "kokoro", ["Hannah", "Michael", "Sam"], "am_adam"),
             ("trio-ru", "ru", "silero", ["Оксана", "Евгений", "Айдар"], "aidar"),
-            ("trio-es", "es", "kokoro", ["Blanca", "Alex", "Mateo"], "em_santa"),
+            ("trio-es", "es", "kokoro", ["Blanca", "Alejandro", "Mateo"], "em_santa"),
         ):
             rc = cli.main(
                 [
@@ -666,7 +666,7 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
         self.assertEqual(
             sc_data["speakers"],
             [
-                {"name": "Anna", "role": "Host"},
+                {"name": "Hannah", "role": "Host"},
                 {"name": "Michael", "role": "Expert"},
                 {"name": "Sam", "role": "Skeptic"},
             ],
@@ -674,7 +674,7 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
 
         # Negative: declared speaker with 0 spoken turns emits warning; non-string role rejected
         (self.repo / "docs" / "deepdives" / "src" / "trio-en" / "intro.md").write_text(
-            "<!-- slide: title -->\n**Anna:** Hello.\n**Michael:** Hi.\n",
+            "<!-- slide: title -->\n**Hannah:** Hello.\n**Michael:** Hi.\n",
             encoding="utf-8",
         )
         items, perrs = common.load_script(trio_cfg)

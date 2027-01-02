@@ -67,7 +67,7 @@ segment_pause_ms = 550             # Breath pause between segments
 normalize_loudness = true          # EBU R128 loudness normalization (-16 LUFS)
 
 [voices]
-Anna = { voice = "af_heart", speed = 1.12, role = "Host" }
+Hannah = { voice = "af_heart", speed = 1.12, role = "Host" }
 Michael = { voice = "am_michael", speed = 1.18, role = "Expert" }
 # Optional 3rd persona (--speakers 3):
 # Sam = { voice = "am_adam", speed = 1.14, role = "Skeptic" }

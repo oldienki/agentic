@@ -15,7 +15,7 @@ normalize_loudness = true
 
 [voices]
 Blanca = { voice = "ef_dora:0.65+af_bella:0.35", speed = 1.06, role = "Anfitriona" }
-Alex = { voice = "em_alex", speed = 1.08, role = "Experto" }
+Alejandro = { voice = "em_alex", speed = 1.08, role = "Experto" }
 
 [pronunciation]
 "IA" = "I-A"

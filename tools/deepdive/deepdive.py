@@ -345,7 +345,7 @@ def default_voices_toml(engine_name: str, lang: str, speakers: int = 2) -> str:
                 lines.append('"Денис" = { voice = "ru_RU-denis-medium", speed = 1.0, role = "Скептик" }')
             return "\n".join(lines) + "\n"
         lines = [
-            'Anna = { voice = "en_US-lessac-medium", speed = 1.0, role = "Host" }',
+            'Hannah = { voice = "en_US-lessac-medium", speed = 1.0, role = "Host" }',
             'Michael = { voice = "en_US-ryan-medium", speed = 1.0, role = "Expert" }',
         ]
         if speakers == 3:
@@ -354,14 +354,14 @@ def default_voices_toml(engine_name: str, lang: str, speakers: int = 2) -> str:
     if lang == "es":
         lines = [
             'Blanca = { voice = "ef_dora:0.65+af_bella:0.35", speed = 1.06, role = "Anfitriona" }',
-            'Alex = { voice = "em_alex", speed = 1.08, role = "Experto" }',
+            'Alejandro = { voice = "em_alex", speed = 1.08, role = "Experto" }',
         ]
         if speakers == 3:
             lines.append('Mateo = { voice = "em_santa", speed = 1.06, role = "Escéptico" }')
         return "\n".join(lines) + "\n"
     # Default: kokoro (natural English multi-speaker)
     lines = [
-        'Anna = { voice = "af_heart", speed = 1.12, role = "Host" }',
+        'Hannah = { voice = "af_heart", speed = 1.12, role = "Host" }',
         'Michael = { voice = "am_michael", speed = 1.18, role = "Expert" }',
     ]
     if speakers == 3:
@@ -384,15 +384,15 @@ def _starter_intro_md(engine_name: str, lang: str, speakers: int) -> str:
         body = (
             "# Introducción\n\n"
             "**Blanca:** ¡Hola, soy Blanca! Hoy recorremos la idea principal de este tema y por qué importa en la práctica.\n\n"
-            "**Alex:** Hola, Blanca. Yo aportaré los detalles técnicos directamente desde la documentación y el código fuente.\n"
+            "**Alejandro:** Hola, Blanca. Yo aportaré los detalles técnicos directamente desde la documentación y el código fuente.\n"
         )
         if speakers == 3:
             body += "\n**Mateo:** Y yo pondré a prueba los compromisos y casos límite cuando el sistema escala.\n"
         return body
     body = (
         "# Opening\n\n"
-        "**Anna:** Hi, I'm Anna! Today we are walking through the core idea behind this topic and why it matters in practice.\n\n"
-        "**Michael:** Hey Anna! I will fill in the concrete mechanics and trade-offs straight from the project docs and source code.\n"
+        "**Hannah:** Hi, I'm Hannah! Today we are walking through the core idea behind this topic and why it matters in practice.\n\n"
+        "**Michael:** Hey Hannah! I will fill in the concrete mechanics and trade-offs straight from the project docs and source code.\n"
     )
     if speakers == 3:
         body += "\n**Sam:** And I will push back on every assumption and ask what breaks when the workload scales.\n"

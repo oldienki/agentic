@@ -14,7 +14,7 @@ segment_pause_ms = 500
 normalize_loudness = true
 
 [voices]
-Anna = { voice = "af_heart", speed = 1.12, role = "Host" }
+Hannah = { voice = "af_heart", speed = 1.12, role = "Host" }
 Michael = { voice = "am_michael", speed = 1.18, role = "Expert" }
 
 [pronunciation]

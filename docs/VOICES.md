@@ -17,7 +17,7 @@ When a topic benefits from a third perspective (for example a dedicated skeptic 
 
 | # | Voice ID | Persona Name | Gender & Accent | Default Speed | Default Role | Character Fit |
 | :---: | :--- | :--- | :--- | :---: | :--- | :--- |
-| 1 | `af_heart` | **Anna** | Female (US) | `1.12` | **Host** *(default #1)* | Expressive, warm host; narrates the main story from the source document. |
+| 1 | `af_heart` | **Hannah** | Female (US) | `1.12` | **Host** *(default #1)* | Expressive, warm host; narrates the main story from the source document. |
 | 2 | `am_michael` | **Michael** | Male (US) | `1.18` | **Expert** *(default #2)* | Grounded, confident expert; clarifies details from project docs and source code. |
 | 3 | `am_adam` | Sam | Male (US) | `1.14` | *Optional #3: Skeptic* | Direct challenger; probes operational cost, edge cases, and scaling risks. |
 | 4 | `bf_emma` | Emma | Female (UK) | `1.10` | *Alternate #4: Reviewer* | Calm, articulate reviewer; well suited for security and code audits. |
@@ -27,7 +27,7 @@ Default 2-persona `[voices]` block (`deepdive.py init --lang en`):
 
 ```toml
 [voices]
-Anna = { voice = "af_heart", speed = 1.12, role = "Host" }
+Hannah = { voice = "af_heart", speed = 1.12, role = "Host" }
 Michael = { voice = "am_michael", speed = 1.18, role = "Expert" }
 ```
 
@@ -62,7 +62,7 @@ Kokoro ships three native Spanish voices (`em_alex`, `ef_dora`, `em_santa`) and 
 | # | Voice ID | Persona Name | Gender & Style | Default Speed | Default Role | Character Fit |
 | :---: | :--- | :--- | :--- | :---: | :--- | :--- |
 | 1 | `ef_dora:0.65+af_bella:0.35` | **Blanca** | Female (ES blend) | `1.06` | **Anfitriona / Host** *(default #1)* | Lively, conversational host; carries the main thread from the source document. |
-| 2 | `em_alex` | **Alex** | Male (ES) | `1.08` | **Experto / Expert** *(default #2)* | Clear, confident expert; unpacks details from project docs and source code. |
+| 2 | `em_alex` | **Alejandro** | Male (ES) | `1.08` | **Experto / Expert** *(default #2)* | Clear, confident expert; unpacks details from project docs and source code. |
 | 3 | `em_santa` | Mateo | Male (ES) | `1.06` | *Optional #3: Escéptico / Skeptic* | Deeper resonant challenger for trade-offs and failure modes. |
 | 4 | `ef_dora` | Dora | Female (ES) | `1.05` | *Alternate #4: Revisora / Reviewer* | Steady, articulate voice for structured design reviews. |
 | 5 | `em_alex:0.55+bm_george:0.45` | Gabriel | Male (ES blend) | `1.05` | *Alternate #5: Práctico / Practitioner* | Calmer analytical tone for benchmarks and field stories. |
@@ -72,7 +72,7 @@ Default 2-persona `[voices]` block (`deepdive.py init --lang es`):
 ```toml
 [voices]
 Blanca = { voice = "ef_dora:0.65+af_bella:0.35", speed = 1.06, role = "Anfitriona" }
-Alex = { voice = "em_alex", speed = 1.08, role = "Experto" }
+Alejandro = { voice = "em_alex", speed = 1.08, role = "Experto" }
 ```
 
 ---
@@ -88,14 +88,14 @@ speakers: 2
 tone: clear technical walkthrough
 cast:
   en:
-    - Anna (af_heart) — Host
+    - Hannah (af_heart) — Host
     - Michael (am_michael) — Expert
   ru:
     - Оксана (xenia) — Ведущая
     - Евгений (eugene) — Эксперт
   es:
     - Blanca (ef_dora:0.65+af_bella:0.35) — Anfitriona
-    - Alex (em_alex) — Experto
+    - Alejandro (em_alex) — Experto
 transitions:
   - problem.md#1: why ad-hoc prompts fail
   - lifecycle.md#2: trivial path vs risk override

@@ -1092,13 +1092,30 @@
       return badge;
     }
 
-    function updatePlayButtonLabel() {
+    function updatePlayButtonLabel(overrideCurMs) {
       const langData = getActiveLangData();
       const label = state.playing ? "Pause" : "Play";
       const icon = state.playing ? ICON_PAUSE : ICON_PLAY;
-      const durMs = langData?.audio?.duration_ms || 0;
-      pEls.btnPlay.innerHTML = durMs > 0 ? `${icon}<span>${formatTime(durMs)}</span>` : icon;
-      pEls.btnPlay.classList.toggle("ctrl-btn-icon", durMs <= 0);
+      const durMs = (pEls.audio.duration && Number.isFinite(pEls.audio.duration))
+        ? pEls.audio.duration * 1000
+        : (langData?.audio?.duration_ms || 0);
+      const hasDur = durMs > 0;
+      const stateKey = `${state.playing ? "1" : "0"}:${hasDur ? "1" : "0"}`;
+      if (pEls.btnPlay.dataset.playState !== stateKey) {
+        pEls.btnPlay.dataset.playState = stateKey;
+        pEls.btnPlay.innerHTML = hasDur ? `${icon}<span class="play-time"></span>` : icon;
+        pEls.btnPlay.classList.toggle("ctrl-btn-icon", !hasDur);
+      }
+      if (hasDur) {
+        const curMs = typeof overrideCurMs === "number"
+          ? overrideCurMs
+          : (pEls.audio.currentTime || 0) * 1000;
+        const remText = formatTime(Math.max(0, durMs - curMs));
+        const span = pEls.btnPlay.querySelector(".play-time");
+        if (span && span.textContent !== remText) {
+          span.textContent = remText;
+        }
+      }
       pEls.btnPlay.setAttribute("aria-label", label);
       pEls.btnPlay.title = label;
     }
@@ -1184,6 +1201,7 @@
       const tl = langData.timeline.find(t => t.slide_id === slideId);
       if (tl && typeof tl.start_ms === "number") {
         pEls.audio.currentTime = tl.start_ms / 1000;
+        updatePlayButtonLabel(tl.start_ms);
       }
     }
 
@@ -1627,6 +1645,7 @@
         if (idx >= 0) state.slideIndex = idx;
         if (langData.mode === "deepdive" && typeof ch.start_ms === "number") {
           pEls.audio.currentTime = ch.start_ms / 1000;
+          updatePlayButtonLabel(ch.start_ms);
         }
         renderSlideStage();
       }
@@ -1692,6 +1711,16 @@
       state.playing = false;
       updatePlayButtonLabel();
     });
+    pEls.audio.addEventListener("loadedmetadata", () => {
+      updatePlayButtonLabel();
+    });
+    pEls.audio.addEventListener("seeked", () => {
+      updatePlayButtonLabel();
+    });
+    pEls.audio.addEventListener("ended", () => {
+      state.playing = false;
+      updatePlayButtonLabel();
+    });
     pEls.audio.addEventListener("timeupdate", () => {
       const langData = getActiveLangData();
       if (!langData) return;
@@ -1700,6 +1729,7 @@
         : (langData.audio?.duration_ms || 0);
       const curMs = (pEls.audio.currentTime || 0) * 1000;
       pEls.timeCur.textContent = formatTime(curMs);
+      updatePlayButtonLabel(curMs);
       if (durMs > 0) {
         pEls.progress.value = String(Math.round((curMs / durMs) * 1000));
       }
@@ -1722,7 +1752,9 @@
         ? pEls.audio.duration
         : ((langData?.audio?.duration_ms || 0) / 1000);
       if (durSec > 0) {
-        pEls.audio.currentTime = (Number(pEls.progress.value) / 1000) * durSec;
+        const nextSec = (Number(pEls.progress.value) / 1000) * durSec;
+        pEls.audio.currentTime = nextSec;
+        updatePlayButtonLabel(nextSec * 1000);
       }
     });
 

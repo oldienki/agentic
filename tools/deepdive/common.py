@@ -12,7 +12,10 @@ import subprocess
 import sys
 import tempfile
 import textwrap
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10 container fallback (e.g., CosyVoice)
+    import tomli as tomllib  # type: ignore[no-redef]
 import wave
 from dataclasses import dataclass, field
 from pathlib import Path

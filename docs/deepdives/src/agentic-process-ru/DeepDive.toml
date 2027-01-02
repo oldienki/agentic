@@ -4,7 +4,7 @@ subtitle = "Как превратить хаотичные AI-сессии в в
 author = "Oldie"
 date = "2027-01"
 lang = "ru"
-engine = "silero"
+engine = "cosyvoice"
 formats = ["slidecast"]
 presentation = "agentic-process-ru"
 output_dir = "output/deepdives"
@@ -14,8 +14,8 @@ segment_pause_ms = 500
 normalize_loudness = true
 
 [voices]
-"Оксана" = { voice = "xenia", speed = 1.0, role = "Ведущая" }
-"Евгений" = { voice = "eugene", speed = 1.0, role = "Эксперт" }
+"Оксана" = { voice = "ru_sofia", speed = 1.0, role = "Ведущая" }
+"Евгений" = { voice = "ru_filip", speed = 1.0, role = "Эксперт" }
 
 [pronunciation]
 "AI" = "эй ай"

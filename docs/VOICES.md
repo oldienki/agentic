@@ -33,25 +33,29 @@ Michael = { voice = "am_michael", speed = 1.18, role = "Expert" }
 
 ---
 
-## Russian (`ru` — `engine = "silero"` v5, 48 kHz)
+## Russian (`ru` — `engine = "cosyvoice"` / Fun-CosyVoice3-0.5B, 24 kHz)
 
-Silero TTS v5 is the default local CPU Russian engine (`put_accent`, `put_yo`, `put_stress_homo`, and `put_yo_homo` enabled automatically; manual `+` stress marks supported on rare terms). Future GPU-based TTS engines will introduce additional Russian actors as an optional upgrade. Lightweight fallback: `engine = "piper"`.
+Fun-CosyVoice3-0.5B (Apache 2.0) is the default local CPU Russian engine using zero-shot reference cloning for natural conversational Russian intonation. Model weights (~4.4 GB) are stored outside the Docker image in the host cache (`~/.cache/deepdive/models/Fun-CosyVoice3-0.5B-2512`, overridable via `DEEPDIVE_MODELS_DIR`), and the container runs strictly as the non-root host user. Fast CPU alternatives: `engine = "silero"` (v5, 48 kHz, ~0.1× RTF) and `engine = "piper"` (lightweight ONNX fallback).
 
-| # | Voice ID | Persona Name | Gender | Default Speed | Default Role | Character Fit |
+| # | Voice ID | Persona Name | Gender & Reference | Default Speed | Default Role | Character Fit |
 | :---: | :--- | :--- | :--- | :---: | :--- | :--- |
-| 1 | `xenia` | **Оксана** | Female | `1.00` | **Ведущая / Host** *(default #1)* | Crisp, natural female host; leads the narrative from the main document. |
-| 2 | `eugene` | **Евгений** | Male | `1.00` | **Эксперт / Expert** *(default #2)* | Calm, authoritative expert; adds concrete mechanics from project docs and code. |
-| 3 | `aidar` | Айдар | Male | `1.00` | *Optional #3: Скептик / Skeptic* | Energetic challenger; questions trade-offs and edge cases. |
-| 4 | `kseniya` | Ксения | Female | `1.00` | *Alternate #4: Практик / Practitioner* | Warm conversational tone for practical walkthroughs. |
-| 5 | `baya` | Бая | Female | `1.00` | *Alternate #5: Ревьюер / Reviewer* | Structured announcer clarity for concise summaries and audits. |
+| 1 | `ru_sofia` | **Оксана** | Female (`Sofia Hellen` ref) | `1.00` | **Ведущая / Host** *(default #1)* | Clear, expressive female host; leads the narrative from the main document. |
+| 2 | `ru_filip` | **Евгений** | Male (`Filip Traverse` ref) | `1.00` | **Эксперт / Expert** *(default #2)* | Grounded, energetic male expert; explains concrete mechanics from project docs and code. |
+| 3 | `ru_ludvig` | Виктор | Male (`Ludvig Milivoj` ref) | `1.00` | *Optional #3: Скептик / Skeptic* | Steady analytical challenger; questions trade-offs and edge cases. |
+| 4 | `ru_tanja` | Татьяна | Female (`Tanja Adelina` ref) | `1.00` | *Alternate #4: Практик / Practitioner* | Warm conversational tone for practical walkthroughs. |
+| 5 | `ru_lidiya` | Лидия | Female (`Lidiya Szekeres` ref) | `1.00` | *Alternate #5: Ревьюер / Reviewer* | Calm narrative clarity for concise summaries and audits. |
+
+Custom repo-relative reference clips are also supported via `voice = "ref:docs/deepdives/voices/my_host.wav|Reference transcript"` (or omit `|...` for cross-lingual cloning).
 
 Default 2-persona `[voices]` block (quote Cyrillic keys in TOML):
 
 ```toml
 [voices]
-"Оксана" = { voice = "xenia", speed = 1.0, role = "Ведущая" }
-"Евгений" = { voice = "eugene", speed = 1.0, role = "Эксперт" }
+"Оксана" = { voice = "ru_sofia", speed = 1.0, role = "Ведущая" }
+"Евгений" = { voice = "ru_filip", speed = 1.0, role = "Эксперт" }
 ```
+
+Fast CPU alternative (`engine = "silero"`): `xenia` (**Оксана**), `eugene` (**Евгений**), `aidar`, `kseniya`, `baya`.
 
 ---
 
@@ -91,8 +95,8 @@ cast:
     - Hannah (af_heart) — Host
     - Michael (am_michael) — Expert
   ru:
-    - Оксана (xenia) — Ведущая
-    - Евгений (eugene) — Эксперт
+    - Оксана (ru_sofia) — Ведущая
+    - Евгений (ru_filip) — Эксперт
   es:
     - Blanca (ef_dora:0.65+af_bella:0.35) — Anfitriona
     - Alejandro (em_alex) — Experto

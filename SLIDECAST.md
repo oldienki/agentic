@@ -115,7 +115,7 @@ python3 agentic/tools/presentation/presentation.py build <slug>-es
 If narration is enabled for all or selected languages, scaffold and synthesize `docs/deepdives/src/<slug>{,-ru,-es}/` linked to the built presentation slidecasts (`presentation = "<slug>"`, `formats = ["slidecast"]`):
 
 ```bash
-# Scaffold default 2-role Host + Expert cast (en/es use kokoro; ru uses silero v5; add --speakers 3 if needed)
+# Scaffold default 2-role Host + Expert cast (en/es use kokoro; ru uses cosyvoice; add --speakers 3 if needed)
 python3 agentic/tools/deepdive/deepdive.py init <slug> \
   --lang en --formats slidecast --presentation <slug>
 python3 agentic/tools/deepdive/deepdive.py init <slug>-ru \

@@ -582,7 +582,7 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
         # Happy: init --speakers 3 across en/ru/es + --presentation
         for slug, lang, expected_engine, expected_names, expected_third_voice in (
             ("trio-en", "en", "kokoro", ["Hannah", "Michael", "Sam"], "am_adam"),
-            ("trio-ru", "ru", "silero", ["Оксана", "Евгений", "Айдар"], "aidar"),
+            ("trio-ru", "ru", "cosyvoice", ["Оксана", "Евгений", "Виктор"], "ru_ludvig"),
             ("trio-es", "es", "kokoro", ["Blanca", "Alejandro", "Mateo"], "em_santa"),
         ):
             rc = cli.main(
@@ -612,26 +612,30 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
             intro_txt = (mf_path.parent / "intro.md").read_text(encoding="utf-8")
             self.assertIn(f"**{third}:**", intro_txt)
 
-        # Explicit --engine piper for RU still scaffolds Piper 3rd voice
-        rc_piper = cli.main(
-            [
-                "init",
-                "trio-ru-piper",
-                "--project-root",
-                str(self.repo),
-                "--lang",
-                "ru",
-                "--engine",
-                "piper",
-                "--speakers",
-                "3",
-            ]
-        )
-        self.assertEqual(rc_piper, 0)
-        cfg_piper = common.parse_manifest(
-            self.repo / "docs" / "deepdives" / "src" / "trio-ru-piper" / "DeepDive.toml"
-        )
-        self.assertEqual(cfg_piper.voices["Денис"].voice, "ru_RU-denis-medium")
+        # Explicit --engine silero and --engine piper for RU still scaffold their 3rd voices
+        for slug, eng, spk, voice_id in (
+            ("trio-ru-silero", "silero", "Айдар", "aidar"),
+            ("trio-ru-piper", "piper", "Денис", "ru_RU-denis-medium"),
+        ):
+            rc_alt = cli.main(
+                [
+                    "init",
+                    slug,
+                    "--project-root",
+                    str(self.repo),
+                    "--lang",
+                    "ru",
+                    "--engine",
+                    eng,
+                    "--speakers",
+                    "3",
+                ]
+            )
+            self.assertEqual(rc_alt, 0)
+            cfg_alt = common.parse_manifest(
+                self.repo / "docs" / "deepdives" / "src" / slug / "DeepDive.toml"
+            )
+            self.assertEqual(cfg_alt.voices[spk].voice, voice_id)
 
         # Edge: changing VoiceSpec.role does not alter TTS turn_cache_key
         v_a = common.VoiceSpec(speaker="Sam", voice="am_adam", speed=1.1, lang="en", role="Skeptic")
@@ -692,6 +696,56 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
 
         with self.assertRaises(SystemExit):
             cli.main(["init", "quad", "--project-root", str(self.repo), "--speakers", "4"])
+
+    def test_cosyvoice_engine_discovery_models_cache_and_voice_resolution(self) -> None:
+        import importlib.util
+        import os
+        from unittest import mock
+
+        # Happy: cosyvoice engine discovered and models cache resolves via env / XDG / HOME
+        engines = cli.discover_engines()
+        self.assertIn("cosyvoice", engines)
+        self.assertEqual(engines["cosyvoice"].default_image, "ghcr.io/oldienki/deepdive-cosyvoice:latest")
+
+        custom_models = self.repo / "ext_models"
+        with mock.patch.dict(os.environ, {"DEEPDIVE_MODELS_DIR": str(custom_models)}, clear=False):
+            self.assertEqual(cli.resolve_models_cache_dir(), custom_models.resolve())
+
+        # Load cosyvoice runner on host (zero torch imports at import time)
+        runner_path = Path(cli.ENGINES_DIR) / "cosyvoice" / "runner.py"
+        spec = importlib.util.spec_from_file_location("cosyvoice_runner", runner_path)
+        assert spec and spec.loader
+        cv_runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cv_runner)
+
+        # Happy: built-in ru_sofia and ru_filip resolve to bundled OGG files with Russian prompt text
+        for vid in ("ru_sofia", "ru_filip", "ru_ludvig", "ru_tanja", "ru_lidiya"):
+            spk_id, ref_path, prompt = cv_runner.resolve_voice_reference(vid, repo_root=self.repo)
+            self.assertEqual(spk_id, vid)
+            self.assertTrue(ref_path.is_file(), f"missing voice file for {vid}")
+            self.assertGreater(len(prompt), 10)
+
+        # Edge: custom repo-relative ref:<path> with and without prompt transcript
+        custom_ref = self.repo / "docs" / "deepdives" / "custom.wav"
+        custom_ref.parent.mkdir(parents=True, exist_ok=True)
+        common.write_silence_wav(custom_ref, 100)
+        spk_xl, path_xl, prompt_xl = cv_runner.resolve_voice_reference(
+            "ref:docs/deepdives/custom.wav", repo_root=self.repo
+        )
+        self.assertEqual(spk_xl, "custom:docs/deepdives/custom.wav")
+        self.assertEqual(path_xl, custom_ref.resolve())
+        self.assertEqual(prompt_xl, "")
+
+        _, _, prompt_zs = cv_runner.resolve_voice_reference(
+            "ref:docs/deepdives/custom.wav|Привет мир", repo_root=self.repo
+        )
+        self.assertEqual(prompt_zs, "Привет мир")
+
+        # Negative: unknown voice ID and path-traversal ref rejected
+        with self.assertRaisesRegex(ValueError, "not found"):
+            cv_runner.resolve_voice_reference("ru_nonexistent", repo_root=self.repo)
+        with self.assertRaisesRegex(ValueError, "escapes repository root"):
+            cv_runner.resolve_voice_reference("ref:../../etc/passwd", repo_root=self.repo)
 
 
 if __name__ == "__main__":

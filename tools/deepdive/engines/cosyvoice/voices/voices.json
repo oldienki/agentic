@@ -1,0 +1,42 @@
+{
+  "ru_sofia": {
+    "file": "ru_sofia.ogg",
+    "prompt_text": "Валидация сверяет каждый указанный файл и инвариант с живым репозиторием, а линтер фиксирует контрольную сумму документа до начала планирования.",
+    "persona": "Оксана",
+    "gender": "female",
+    "default_role": "Ведущая",
+    "reference_label": "Sofia Hellen"
+  },
+  "ru_filip": {
+    "file": "ru_filip.ogg",
+    "prompt_text": "Валидация сверяет каждый указанный файл и инвариант с живым репозиторием, а линтер фиксирует контрольную сумму документа до начала планирования.",
+    "persona": "Евгений",
+    "gender": "male",
+    "default_role": "Эксперт",
+    "reference_label": "Filip Traverse"
+  },
+  "ru_ludvig": {
+    "file": "ru_ludvig.ogg",
+    "prompt_text": "Валидация сверяет каждый указанный файл и инвариант с живым репозиторием, а линтер фиксирует контрольную сумму документа до начала планирования.",
+    "persona": "Виктор",
+    "gender": "male",
+    "default_role": "Скептик",
+    "reference_label": "Ludvig Milivoj"
+  },
+  "ru_tanja": {
+    "file": "ru_tanja.ogg",
+    "prompt_text": "Валидация сверяет каждый указанный файл и инвариант с живым репозиторием, а линтер фиксирует контрольную сумму документа до начала планирования.",
+    "persona": "Татьяна",
+    "gender": "female",
+    "default_role": "Практик",
+    "reference_label": "Tanja Adelina"
+  },
+  "ru_lidiya": {
+    "file": "ru_lidiya.ogg",
+    "prompt_text": "Валидация сверяет каждый указанный файл и инвариант с живым репозиторием, а линтер фиксирует контрольную сумму документа до начала планирования.",
+    "persona": "Лидия",
+    "gender": "female",
+    "default_role": "Ревьюер",
+    "reference_label": "Lidiya Szekeres"
+  }
+}

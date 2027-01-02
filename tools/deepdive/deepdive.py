@@ -25,6 +25,8 @@ DEFAULT_CACHE_REL = Path(".cache/deepdive")
 SUPPORTED_FORMATS = {"mp3", "opus", "wav", "mp4", "slidecast"}
 DEFAULT_DOCKER_TIMEOUT = 1800
 TIMEOUT_ENV_VAR = "DEEPDIVE_DOCKER_TIMEOUT"
+MODELS_DIR_ENV_VAR = "DEEPDIVE_MODELS_DIR"
+CONTAINER_MODELS_DIR = "/opt/deepdive/models-cache"
 
 SLUG_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]*$")
 
@@ -264,6 +266,16 @@ def resolve_docker_timeout(cli_timeout: int | None) -> int | None:
     return None if raw == 0 else raw
 
 
+def resolve_models_cache_dir() -> Path:
+    """Resolve persistent host directory for external TTS model weights (~/.cache/deepdive/models)."""
+    override = os.environ.get(MODELS_DIR_ENV_VAR, "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    xdg = os.environ.get("XDG_CACHE_HOME", "").strip()
+    base = Path(xdg).expanduser() if xdg else (Path.home() / ".cache")
+    return (base / "deepdive" / "models").resolve()
+
+
 def run_engine_container(
     engine: EngineSpec,
     project_root: Path,
@@ -286,8 +298,10 @@ def run_engine_container(
 
     cache_dir = project_root / DEFAULT_CACHE_REL
     output_dir = read_manifest_output_dir(project_root, manifest_path)
+    models_dir = resolve_models_cache_dir()
     cache_dir.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
+    models_dir.mkdir(parents=True, exist_ok=True)
 
     cmd = ["docker", "run", "--rm", "--init"]
     if hasattr(os, "getuid") and hasattr(os, "getgid"):
@@ -297,8 +311,21 @@ def run_engine_container(
         [
             "-v",
             f"{project_root}:/workspace/repo",
+            "-v",
+            f"{models_dir}:{CONTAINER_MODELS_DIR}",
             "-e",
             "HOME=/tmp",
+            "-e",
+            f"DEEPDIVE_MODELS_DIR={CONTAINER_MODELS_DIR}",
+        ]
+    )
+    for passthrough_env in ("COSYVOICE_WORKERS", "COSYVOICE_THREADS"):
+        val = os.environ.get(passthrough_env, "").strip()
+        if val:
+            cmd.extend(["-e", f"{passthrough_env}={val}"])
+
+    cmd.extend(
+        [
             image,
             "--manifest",
             container_rel_path(manifest_path, project_root),
@@ -327,6 +354,14 @@ def run_engine_container(
 def default_voices_toml(engine_name: str, lang: str, speakers: int = 2) -> str:
     if speakers not in (2, 3):
         raise ValueError(f"Unsupported speaker count '{speakers}' (expected 2 or 3)")
+    if engine_name == "cosyvoice":
+        lines = [
+            '"Оксана" = { voice = "ru_sofia", speed = 1.0, role = "Ведущая" }',
+            '"Евгений" = { voice = "ru_filip", speed = 1.0, role = "Эксперт" }',
+        ]
+        if speakers == 3:
+            lines.append('"Виктор" = { voice = "ru_ludvig", speed = 1.0, role = "Скептик" }')
+        return "\n".join(lines) + "\n"
     if engine_name == "silero":
         lines = [
             '"Оксана" = { voice = "xenia", speed = 1.0, role = "Ведущая" }',
@@ -371,7 +406,12 @@ def default_voices_toml(engine_name: str, lang: str, speakers: int = 2) -> str:
 
 def _starter_intro_md(engine_name: str, lang: str, speakers: int) -> str:
     if lang == "ru":
-        third = "Денис" if engine_name == "piper" else "Айдар"
+        if engine_name == "piper":
+            third = "Денис"
+        elif engine_name == "silero":
+            third = "Айдар"
+        else:
+            third = "Виктор"
         body = (
             "# Вступление\n\n"
             "**Оксана:** Привет, я Оксана! Сегодня разберём основную идею этого материала и посмотрим, как всё устроено на практике.\n\n"
@@ -410,7 +450,7 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     engines = discover_engines()
     lang = args.lang.lower()
-    engine_name = (args.engine or ("silero" if lang == "ru" else "kokoro")).lower()
+    engine_name = (args.engine or ("cosyvoice" if lang == "ru" else "kokoro")).lower()
     require_engine(engine_name, engines)
 
     formats = [f.strip().lower() for f in args.formats.split(",") if f.strip()]
@@ -709,7 +749,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--subtitle", default="", help="Episode subtitle")
     p_init.add_argument("--author", default="", help="Author / show name")
     p_init.add_argument("--lang", default="en", help="Language code (default: en)")
-    p_init.add_argument("--engine", default=None, help="TTS engine (default: silero for ru, kokoro for en/es)")
+    p_init.add_argument("--engine", default=None, help="TTS engine (default: cosyvoice for ru, kokoro for en/es)")
     p_init.add_argument("--formats", default="mp3", help="Comma-separated formats: mp3,opus,wav,mp4,slidecast (default: mp3)")
     p_init.add_argument("--speakers", type=int, default=2, choices=[2, 3], help="Number of persona voices to scaffold (2 or 3; default: 2)")
     p_init.add_argument("--presentation", default="", help="Optional linked presentation slug under docs/presentations/src/")
@@ -764,7 +804,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_pack.set_defaults(func=cmd_pack)
 
     p_img = sub.add_parser("build-image", help="Build the Docker image for a local TTS engine")
-    p_img.add_argument("--engine", default="kokoro", help="Engine name (kokoro, piper) or 'all'")
+    p_img.add_argument("--engine", default="kokoro", help="Engine name (kokoro, cosyvoice, silero, piper) or 'all'")
     p_img.add_argument("--image", default=None, help="Custom Docker image tag")
     p_img.add_argument("--no-cache", action="store_true", help="Pass --no-cache to docker build")
     p_img.set_defaults(func=cmd_build_image)

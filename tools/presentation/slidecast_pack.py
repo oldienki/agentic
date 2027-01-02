@@ -113,6 +113,7 @@ def atomic_write_text(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
+        os.chmod(tmp_path, 0o644)
         os.replace(tmp_path, path)
     except Exception:
         if tmp_path.exists():
@@ -132,6 +133,7 @@ def atomic_copy_file(src: Path, dst: Path) -> None:
     try:
         with src.open("rb") as in_fh, os.fdopen(fd, "wb") as out_fh:
             shutil.copyfileobj(in_fh, out_fh)
+        os.chmod(tmp_path, 0o644)
         os.replace(tmp_path, dst)
     except Exception:
         if tmp_path.exists():
@@ -280,6 +282,61 @@ def render_viewer_html(
         "</script>"
     )
     return template.replace(VIEWER_PLACEHOLDER, embedded, 1)
+
+
+def _extract_pack_sidecars(pack_data: dict[str, Any]) -> set[str]:
+    """Return relative sidecar asset filenames (audio and webp slides) referenced by a pack."""
+    refs: set[str] = set()
+    if not isinstance(pack_data, dict):
+        return refs
+    fmt = str(pack_data.get("slide_format") or "").strip().lower()
+    themes = [str(t).strip() for t in (pack_data.get("themes") or ["light", "dark"])]
+    langs = pack_data.get("langs")
+    if not isinstance(langs, dict):
+        return refs
+    for entry in langs.values():
+        if not isinstance(entry, dict):
+            continue
+        audio = entry.get("audio")
+        if isinstance(audio, dict):
+            rel = str(audio.get("file") or "").strip()
+            if rel:
+                refs.add(rel)
+        if fmt == "webp":
+            for slide in entry.get("slides") or []:
+                if not isinstance(slide, dict):
+                    continue
+                for th in themes:
+                    rel = str(slide.get(th) or "").strip()
+                    if rel:
+                        refs.add(rel)
+    return refs
+
+
+def _cleanup_stale_sidecars(
+    out_path: Path,
+    old_sidecars: set[str],
+    new_sidecars: set[str],
+) -> None:
+    """Remove obsolete sidecar files from a replaced pack if unused by sibling packs."""
+    out_dir = out_path.parent.resolve()
+    sibling_refs: set[str] = set()
+    for sibling in out_dir.glob("*.slidecast.json"):
+        if sibling.resolve() == out_path.resolve():
+            continue
+        try:
+            sibling_refs.update(
+                _extract_pack_sidecars(json.loads(sibling.read_text(encoding="utf-8")))
+            )
+        except (OSError, json.JSONDecodeError):
+            continue
+    for rel in sorted(old_sidecars - new_sidecars - sibling_refs):
+        cand = (out_dir / rel).resolve()
+        if is_within_roots(cand, [out_dir]) and cand.is_file():
+            try:
+                cand.unlink()
+            except OSError:
+                pass
 
 
 def _normalize_speakers(raw_speakers: Any, source_label: str) -> list[dict[str, str]]:
@@ -536,6 +593,15 @@ def pack_slidecast(
         )
 
     resolved_out_path = out_path.resolve()
+    old_sidecars: set[str] = set()
+    if resolved_out_path.is_file():
+        try:
+            old_sidecars = _extract_pack_sidecars(
+                json.loads(resolved_out_path.read_text(encoding="utf-8"))
+            )
+        except (OSError, json.JSONDecodeError):
+            old_sidecars = set()
+
     atomic_write_text(resolved_out_path, pack_json)
 
     resolved_viewer: Path | None = None
@@ -551,6 +617,13 @@ def pack_slidecast(
                 viewer_payload["langs"][lang]["audio"]["data_uri"] = f"data:{mime};base64,{b64}"
         html = render_viewer_html(viewer_payload, template_path=template_path)
         atomic_write_text(resolved_viewer, html)
+
+    if old_sidecars:
+        _cleanup_stale_sidecars(
+            resolved_out_path,
+            old_sidecars,
+            _extract_pack_sidecars(pack_payload),
+        )
 
     return PackResult(
         pack_id=resolved_pack_id,

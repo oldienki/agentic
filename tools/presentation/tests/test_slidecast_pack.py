@@ -344,6 +344,22 @@ class TestSlidecastPackHappyPath(unittest.TestCase):
         self.assertEqual(viewer_data["langs"]["en"]["audio"]["data_uri"], expected_uri)
         self.assertEqual(viewer_data["langs"]["ru"]["mode"], "deck")
 
+        # Repacking with EN now silent removes the obsolete trio.en.m4a sidecar cleanly
+        self.assertTrue((self.repo / "output/deepdives/trio.en.m4a").is_file())
+        b_en_silent = _make_bundle(
+            self.repo / "output/deepdives/trio-en-silent.slidecast",
+            bundle_id="trio-en",
+            lang="en",
+            mode="deck",
+            slide_format="html",
+        )
+        slidecast_pack.pack_slidecast(
+            [b_en_silent, self.repo / "output/deepdives/trio-ru.slidecast"],
+            out_path=pack_path,
+            pack_id="trio",
+        )
+        self.assertFalse((self.repo / "output/deepdives/trio.en.m4a").exists())
+
 
 class TestSlidecastPackEdgeCases(unittest.TestCase):
     def setUp(self) -> None:

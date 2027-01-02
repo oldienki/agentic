@@ -415,6 +415,39 @@ class TestTypstRunnerSlidecastAndInvariants(unittest.TestCase):
             self.assertTrue((doc_cache / "slides-dark" / "manifest.json").is_file())
             self.assertTrue((doc_cache / "slides" / "manifest.json").is_file())
 
+    def test_markdown_only_deck_defaults_to_html_slidecast_without_suffix(self) -> None:
+        import json
+        from unittest import mock
+
+        cfg = typst_runner.parse_manifest(self.src / "Presentation.toml")
+
+        def fake_svgo(src_svg: Path, dst_svg: Path, *, id_prefix: str) -> None:
+            dst_svg.parent.mkdir(parents=True, exist_ok=True)
+            dst_svg.write_text(
+                f'<svg id="{id_prefix}-logo" viewBox="0 0 100 50"><rect width="100" height="50"/></svg>',
+                encoding="utf-8",
+            )
+
+        with mock.patch.object(typst_runner, "optimize_svg_with_svgo", side_effect=fake_svgo):
+            # Variant 'short' contains only intro.md -> auto format selects html
+            rc = typst_runner.action_build(
+                cfg,
+                self.repo,
+                self.cache,
+                variant="short",
+                formats_override=None,
+                force=True,
+                slidecast_dir=self.sc_dir,
+            )
+        self.assertEqual(rc, 0)
+        bundle = self.sc_dir / "vec-demo-short"
+        sc = json.loads((bundle / "slidecast.json").read_text(encoding="utf-8"))
+        self.assertEqual(sc["slide_format"], "html")
+        self.assertEqual(sc["id"], "vec-demo-short")
+        self.assertEqual(sc["slides"][0]["files"]["light"], "slides/light/01.html")
+        s2_html = (bundle / "slides" / "light" / "02.html").read_text(encoding="utf-8")
+        self.assertIn('id="s02-l-d1-logo"', s2_html)
+
     def test_numeric_page_sort_and_decimal_viewbox(self) -> None:
         paths = [Path("slide-10.svg"), Path("slide-2.svg"), Path("slide-1.svg")]
         self.assertEqual([p.name for p in typst_runner.sort_by_page_num(paths)], ["slide-1.svg", "slide-2.svg", "slide-10.svg"])

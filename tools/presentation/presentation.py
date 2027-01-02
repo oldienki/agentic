@@ -714,7 +714,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_build.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
     p_build.add_argument("--variant", default=None, help="Optional variant defined in Presentation.toml")
     p_build.add_argument("--formats", default=None, help="Override comma-separated formats (pdf,html,pptx,slidecast)")
-    p_build.add_argument("--slidecast-format", default=None, choices=["svg", "html"], help="Override slidecast slide format for Typst engine (svg or html)")
+    p_build.add_argument(
+        "--slidecast-format",
+        default=None,
+        choices=["auto", "html", "svg"],
+        help="Override slidecast slide format for Typst engine (default: html for Markdown decks, svg for native .typ)",
+    )
     p_build.add_argument("--force", action="store_true", help="Rebuild even if input hash is unchanged")
     p_build.add_argument("--image", default=None, help="Override engine Docker image")
     p_build.add_argument("--timeout", type=int, default=None, help="Docker timeout in seconds (0 disables)")

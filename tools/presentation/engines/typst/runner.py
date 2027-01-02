@@ -1403,12 +1403,12 @@ def action_build(
     formats_override: list[str] | None,
     force: bool,
     slidecast_dir: Path | None = None,
-    slidecast_format: str = "svg",
+    slidecast_format: str = "auto",
 ) -> int:
-    sc_fmt = slidecast_format.strip().lower()
-    if sc_fmt not in {"svg", "html"}:
+    req_fmt = slidecast_format.strip().lower()
+    if req_fmt not in {"auto", "svg", "html"}:
         raise ValueError(
-            f"Unsupported --slidecast-format '{slidecast_format}' (expected 'svg' or 'html')"
+            f"Unsupported --slidecast-format '{slidecast_format}' (expected 'auto', 'html', or 'svg')"
         )
     v_spec = cfg.variants.get(variant, {}) if variant else {}
     if formats_override:
@@ -1437,6 +1437,8 @@ def action_build(
 
     dual_variants = resolve_theme_variants(cfg, repo_root, "all")
     selected_segments, _ = resolve_active_segments(cfg, variant=variant)
+    has_native_typ = any(Path(seg.file).suffix.lower() == ".typ" for seg in selected_segments)
+    sc_fmt = ("svg" if has_native_typ else "html") if req_fmt == "auto" else req_fmt
 
     # Dry-run stitch to gather referenced assets and validate before building
     dry_st = stitch_deck(
@@ -1455,8 +1457,6 @@ def action_build(
         return 1
 
     out_stem = f"{cfg.doc_name}-{variant}" if variant else cfg.doc_name
-    if sc_fmt == "html":
-        out_stem = f"{out_stem}-html"
     out_path = effective_slidecast_dir / out_stem
     inputs_hash = compute_inputs_hash(
         cfg,
@@ -1687,7 +1687,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--variant", default=None, help="Optional variant name")
     parser.add_argument("--segment", default=None, help="Optional single segment filename")
     parser.add_argument("--formats", default=None, help="Comma-separated formats override (slidecast)")
-    parser.add_argument("--slidecast-format", default="svg", choices=["svg", "html"], help="Slidecast payload format (svg or html)")
+    parser.add_argument(
+        "--slidecast-format",
+        default="auto",
+        choices=["auto", "html", "svg"],
+        help="Slidecast payload format (default: auto -> html for Markdown decks, svg for native .typ)",
+    )
     parser.add_argument("--theme", default="default", choices=["default", "light", "dark", "all"], help="Theme selection")
     parser.add_argument("--force", action="store_true", help="Force rebuild even when inputs hash matches")
     parser.add_argument("--static-only", action="store_true", help="Skip Typst CLI execution")

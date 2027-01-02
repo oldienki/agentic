@@ -1,6 +1,6 @@
 [deepdive]
 title = "Процесс агентной разработки"
-subtitle = "Как превратить хаотичные AI-сессии в воспроизводимый инженерный цикл"
+subtitle = "Зачем он создан, где контроль человека и как им пользоваться"
 author = "Oldie"
 date = "2027-01"
 lang = "ru"
@@ -18,26 +18,24 @@ normalize_loudness = true
 "Евгений" = { voice = "ru_filip", speed = 1.0, role = "Эксперт" }
 
 [pronunciation]
-"AI" = "эй ай"
-"Git" = "гит"
-"Docker" = "докер"
-"SHA256" = "ша двести пятьдесят шесть"
-"API" = "эй пи ай"
-"MCP" = "эм си пи"
-"Ghidra" = "гидра"
 "agentic" = "аджентик"
 "bootstrap" = "бутстрэп"
-"Triad" = "триад"
-"PR" = "пи ар"
+"QEMU" = "кью эму"
+"KVM" = "кей ви эм"
+"SDK" = "эс ди кей"
+"veth" = "ви эс"
+"netem" = "нет эм"
+"kconfig" = "кей конфиг"
+"diff" = "дифф"
 
 [[segments]]
 file = "intro.md"
-title = "Зачем нужна структура"
+title = "Суть проблемы и цикл"
 
 [[segments]]
-file = "lifecycle.md"
-title = "Цикл и подключение"
+file = "control.md"
+title = "Точки контроля, Research и валидация"
 
 [[segments]]
 file = "execution.md"
-title = "Реализация и компромиссы"
+title = "Workflow, ревью и практика"

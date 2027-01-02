@@ -1,25 +1,31 @@
-# Ejecución y compromisos
+# Workflow, revisión y uso diario
 
 <!-- slide: execution.md#1 -->
 
-**Blanca:** Una vez que el proposal validado entra en implementación, ¿qué mantiene disciplinado al agente tarea tras tarea?
+**Blanca:** Llegamos a la etapa cuatro, la ejecución autónoma. ¿Cómo mantiene el rumbo el agente en tareas largas o tras un reinicio de contexto?
 
-**Alejandro:** Primero, cada rama de Git permite como máximo un plan local activo fuera del historial, de modo que una sesión nueva retoma justo donde quedó sin ensuciar commits. Segundo, cada tarea ejecutable exige cobertura Triad — caso feliz, bordes y casos negativos — verificada en puertas escalonadas hasta la compilación completa.
+**Alejandro:** Guardando el estado en disco. El agente crea un único plan local activo por rama fuera de Git, separando las especificaciones fijas del registro vivo de progreso para que cualquier sesión nueva retome exactamente donde quedó. Cada tarea de código aplica la tríada de pruebas — camino feliz, casos límite y casos negativos — pasa las puertas reales del proyecto desde Fast hasta Dependency y Final según las notas de pruebas, y crea un commit atómico.
 
-**Blanca:** ¿Y si un arreglo falla dos veces seguidas?
+**Blanca:** ¿Y qué impide que el agente quede atrapado arreglando un test roto sin parar?
 
-**Alejandro:** Salta el circuit breaker: detiene la ejecución, marca la tarea como bloqueada y devuelve el control al desarrollador. Además, los fallos de entorno se clasifican aparte para no gastar los dos reintentos de implementación.
+**Alejandro:** Un freno automático estricto, el Circuit Breaker, Blanca. Primero clasifica el fallo: un baseline ya roto, un fallo de entorno, de dependencia o un test inestable nunca gastan intentos. Solo cuentan errores de implementación, y tras dos intentos fallidos seguidos el agente debe detenerse, marcar el plan bloqueado, dejar evidencia y llamar al humano.
 
 <!-- slide: execution.md#2 -->
 
-**Blanca:** Antes mencionaste la ceguera de la autorrevisión. ¿Cómo la resuelve la fase cinco?
+**Blanca:** Cuando terminan las tareas, el agente aún no cierra: entra la fase cinco de revisión. ¿Por qué no pedirle simplemente que revise su propio diff?
 
-**Alejandro:** En lugar de pedir a un solo paso que apruebe su propio parche, la revisión se divide en roles especialistas — seguridad, concurrencia, arquitectura de sistemas y seguridad de procesos — incluso con subagentes en paralelo y contexto limpio. En ejecuciones reales detectó huecos sutiles de saneamiento antes de archivar.
+**Alejandro:** Porque una autorrevisión en una pasada arrastra el sesgo del autor. La revisión corre en tres fases: divide el diff por roles del lenguaje — concurrencia, código inseguro, procesos o arquitectura — aplica cada checklist aparte y sintetiza un informe final. Dos advertencias de distintos roles en la misma zona escalan a crítico, y los subagentes paralelos revisan en contexto limpio. Las correcciones pasan un ciclo corto de hasta dos vueltas antes del cierre y la sincronización.
 
-<!-- slide: tradeoffs.md#1 -->
+<!-- slide: practice.md#1 -->
 
-**Blanca:** Para cerrar, Alejandro: ¿cuál es el compromiso honesto de adoptar este flujo?
+**Blanca:** Seamos sinceros, Alejandro: nadie quiere escribir cuatro documentos para corregir una errata de cinco líneas. ¿Cómo escala esto en el día a día?
 
-**Alejandro:** Inviertes unos minutos al inicio validando especificaciones y evitando enlaces a proposals temporales desde la documentación permanente, Blanca. A cambio, nunca hay enlaces rotos, las sesiones se retoman sin fricción y la misma disciplina escala a artículos, slidecasts multilingües, audio local y análisis de binarios.
+**Alejandro:** Pagas solo el rigor necesario. Erratas o arreglos de hasta diez líneas en un archivo usan Trivial Path: confirmar, test de regresión, puerta rápida y un commit. Cambios locales de hasta cincuenta líneas usan un plan Minor, y lo grande empieza en Sketch o Proposal. La clave es Risk Override: tocar seguridad, APIs públicas, esquemas de base de datos, concurrencia o despliegue sube incluso un cambio mínimo a un plan Standard completo.
 
-**Blanca:** Claro, práctico y repetible. ¡Gracias Alejandro, y gracias a todos por escuchar!
+<!-- slide: practice.md#2 -->
+
+**Blanca:** ¿Y cuánto cuesta adoptar esto en un repositorio que ya existe?
+
+**Alejandro:** Un comando bootstrap idempotente enlaza el enrutador, registra los skills y crea la carpeta local de planes sin tocar las reglas genéricas de agentic. Los comandos y pruebas propios viven en las notas del proyecto. Hay compromisos reales: especificar toma minutos, los planes locales no van a Git y la documentación no enlaza propuestas. Pero llevar el esfuerzo humano a elegir cortes, verificar la realidad y cerrar contratos hace que programar con IA sea predecible.
+
+**Blanca:** Gracias, Alejandro — así todo el ciclo tiene completo sentido.

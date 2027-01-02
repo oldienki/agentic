@@ -1,28 +1,33 @@
-<span class="badge">Problem & Principles</span>
+<!-- _class: compact -->
+<span class="badge">The Core Problem</span>
 
-# Why Ad-Hoc AI Coding Fails
+# Why Complex Ideas Fail in One Session
 
 <div class="two-cols">
 <div>
 
-### Predictable Failure Modes
-- **Premature coding** before scope aligns
-- **Fresh-context amnesia** across long sessions
-- **Infinite fix loops** that weaken tests
-- **Shallow self-review** with confirmation bias
-- **Documentation drift** as code evolves
+### What Breaks Without Structure
+- **Oversized scope** — hidden design choices leak into code
+- **Shifting vision** — reality changes plans, chat loses context
+- **Model guesswork** — OS, hardware, and perf facts assumed from memory
+- **Speculative fix loops** — failing tests trigger hacks or weakened checks
+- **Shallow self-review** — one pass carries author confirmation bias
 
 </div>
 <div>
 
-### Three Core Remedies
-- **Progressive commitment** — explore cheaply before writing code
-- **Externalized state** — plans, specs, and reviews live on disk
-- **Hard guardrails** — verification gates, circuit breakers, doc linter
+### The Engineering Principle
+
+<div class="callout ok">
+<strong>Main lever:</strong> Pick one small, localized slice and formalize it <em>before</em> writing code. Once boundaries and criteria are locked, the agent can execute autonomously.
+</div>
+
+- Human focus moves **upstream** to slicing & contracts
+- Agent autonomy requires **4 pillars**: reality sync, spec validation, project test gates, and role-based review
 
 </div>
 </div>
 
 <!--
-Unstructured AI coding sessions fail in five repeatable ways: jumping into edits prematurely, losing state when context resets, looping speculatively on broken builds, missing subtle defects in single-pass self-reviews, and letting architecture docs rot. The agentic framework solves these with progressive commitment, disk-backed state, and automated guardrails.
+Complex software ideas rarely survive a single coding session because our understanding of what and how to build evolves as we go. The highest-leverage human control point is choosing a small, well-bounded slice and formalizing it before code is written.
 -->

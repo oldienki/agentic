@@ -1,6 +1,6 @@
 [deepdive]
 title = "El proceso de desarrollo agéntico"
-subtitle = "De sesiones improvisadas con IA a ingeniería repetible"
+subtitle = "Por qué existe, dónde controla el humano y cómo usarlo"
 author = "Oldie"
 date = "2027-01"
 lang = "es"
@@ -18,22 +18,23 @@ Blanca = { voice = "ef_dora:0.65+af_bella:0.35", speed = 1.06, role = "Anfitrion
 Alejandro = { voice = "em_alex", speed = 1.08, role = "Experto" }
 
 [pronunciation]
-"IA" = "I-A"
-"CLI" = "C-L-I"
-"SHA256" = "sha doscientos cincuenta y seis"
-"API" = "A-P-I"
-"MCP" = "M-C-P"
-"PR" = "P-R"
-"Triad" = "tríada"
+"QEMU" = "Q-emu"
+"KVM" = "K-V-M"
+"SDK" = "S-D-K"
+"kconfig" = "K-config"
+"veth" = "V-eth"
+"netem" = "net-em"
+"SO" = "sistema operativo"
+"BD" = "base de datos"
 
 [[segments]]
 file = "intro.md"
-title = "Por qué importa la estructura"
+title = "El problema y el ciclo"
 
 [[segments]]
-file = "lifecycle.md"
-title = "Ciclo de vida y conexión"
+file = "control.md"
+title = "Control, Research y validación"
 
 [[segments]]
 file = "execution.md"
-title = "Ejecución y compromisos"
+title = "Workflow, revisión y uso diario"

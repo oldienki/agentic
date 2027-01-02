@@ -1,6 +1,6 @@
 [presentation]
 title = "Процесс агентной разработки"
-subtitle = "Как превратить хаотичные AI-сессии в воспроизводимый инженерный цикл"
+subtitle = "Зачем он создан, где контроль человека и как им пользоваться"
 author = "Oldie"
 date = "2027-01"
 lang = "ru"
@@ -28,20 +28,24 @@ max_code_lines = 16
 
 [[segments]]
 file = "problem.md"
-title = "Зачем нужна структура"
+title = "Суть проблемы"
 
 [[segments]]
 file = "lifecycle.md"
-title = "Жизненный цикл и тиры"
+title = "Цикл инженера в agentic"
 
 [[segments]]
-file = "setup.md"
-title = "Подключение к проекту"
+file = "control.md"
+title = "Точки контроля и реальность"
+
+[[segments]]
+file = "validation.md"
+title = "Валидация до кода"
 
 [[segments]]
 file = "execution.md"
-title = "Реализация и ревью"
+title = "Автономная работа и ревью"
 
 [[segments]]
-file = "tradeoffs.md"
-title = "Компромиссы и инструменты"
+file = "practice.md"
+title = "Практика и компромиссы"

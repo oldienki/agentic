@@ -1,28 +1,33 @@
-<span class="badge">Problema y principios</span>
+<!-- _class: compact -->
+<span class="badge">El problema central</span>
 
-# Por qué fallan las sesiones ad-hoc con IA
+# Por qué una idea compleja falla en una sesión
 
 <div class="two-cols">
 <div>
 
-### Fallos predecibles
-- **Codificación prematura** sin acordar alcance
-- **Amnesia de contexto** en tareas largas
-- **Bucles infinitos** que debilitan pruebas
-- **Autorrevisión superficial** con sesgo de confirmación
-- **Deriva documental** respecto al código vivo
+### Qué falla sin proceso
+- **Alcance grande** — decisiones ocultas entran al código
+- **Visión cambiante** — el chat pierde contexto
+- **Suposiciones** — SO, hardware y rendimiento «de memoria»
+- **Bucles de parches** — tests rotos llevan a atajos
+- **Autorrevisión débil** — una pasada mantiene el sesgo
 
 </div>
 <div>
 
-### Tres principios clave
-- **Compromiso progresivo** — explorar barato antes de escribir código
-- **Estado en disco** — planes, specs y revisiones sobreviven reinicios
-- **Barreras estrictas** — puertas de verificación, circuit breaker, linter
+### El principio de ingeniería
+
+<div class="callout ok">
+<strong>Palanca clave:</strong> Elegir un corte pequeño y formalizarlo <em>antes</em> del código. Con límites claros, el agente trabaja solo.
+</div>
+
+- El humano se enfoca en **cortes y contratos**
+- La autonomía exige **4 pilares**: hechos reales, validación, tests del proyecto y revisión por roles
 
 </div>
 </div>
 
 <!--
-Las sesiones no estructuradas con IA fallan de cinco formas repetibles: editar demasiado pronto, perder contexto al reiniciar, caer en parches especulativos, pasar por alto fallos en autorrevisiones simples y desactualizar la documentación. El marco agentic lo resuelve con compromiso progresivo, estado externo y barreras automáticas.
+Las ideas complejas rara vez salen bien en una sola sesión porque entendemos mejor qué y cómo construir sobre la marcha. El punto de control humano más crítico es elegir un corte acotado y formalizarlo antes de escribir código.
 -->

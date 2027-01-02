@@ -1,6 +1,6 @@
 [deepdive]
 title = "The Agentic Development Process"
-subtitle = "Turning ad-hoc AI coding into a repeatable engineering workflow"
+subtitle = "Why it exists, where humans stay in control, and how to use it"
 author = "Oldie"
 date = "2027-01"
 lang = "en"
@@ -18,22 +18,24 @@ Hannah = { voice = "af_heart", speed = 1.12, role = "Host" }
 Michael = { voice = "am_michael", speed = 1.18, role = "Expert" }
 
 [pronunciation]
-"AI" = "A-I"
-"CLI" = "C-L-I"
-"SHA256" = "shah two fifty six"
-"MCP" = "M-C-P"
-"ONNX" = "on-ix"
-"PR" = "P-R"
-"API" = "A-P-I"
+"QEMU" = "Q-emu"
+"KVM" = "K-V-M"
+"SDK" = "S-D-K"
+"kconfig" = "K-config"
+"nftables" = "N-F-tables"
+"veth" = "V-eth"
+"netem" = "net-em"
+"OS" = "O-S"
+"DB" = "D-B"
 
 [[segments]]
 file = "intro.md"
-title = "Why Structure Matters"
+title = "The Core Problem & Lifecycle"
 
 [[segments]]
-file = "lifecycle.md"
-title = "Lifecycle & Setup"
+file = "control.md"
+title = "Control Points, Research & Validation"
 
 [[segments]]
 file = "execution.md"
-title = "Execution & Trade-offs"
+title = "Workflow, Review & Daily Use"

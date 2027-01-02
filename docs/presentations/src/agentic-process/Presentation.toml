@@ -1,6 +1,6 @@
 [presentation]
 title = "The Agentic Development Process"
-subtitle = "Turning ad-hoc AI coding into a repeatable engineering workflow"
+subtitle = "Why it exists, where humans stay in control, and how to use it"
 author = "Oldie"
 date = "2027-01"
 lang = "en"
@@ -27,20 +27,24 @@ max_code_lines = 16
 
 [[segments]]
 file = "problem.md"
-title = "Why Structure Matters"
+title = "The Core Problem"
 
 [[segments]]
 file = "lifecycle.md"
-title = "Lifecycle & Rigor"
+title = "Engineer's Loop in Agentic"
 
 [[segments]]
-file = "setup.md"
-title = "Repository Setup"
+file = "control.md"
+title = "Control Points & Reality Sync"
+
+[[segments]]
+file = "validation.md"
+title = "Validation Before Code"
 
 [[segments]]
 file = "execution.md"
-title = "Execution & Review"
+title = "Autonomous Workflow & Review"
 
 [[segments]]
-file = "tradeoffs.md"
-title = "Trade-offs & Tools"
+file = "practice.md"
+title = "Daily Use & Trade-offs"

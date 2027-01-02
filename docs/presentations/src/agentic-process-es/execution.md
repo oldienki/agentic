@@ -1,74 +1,58 @@
 <!-- _class: compact -->
-<span class="badge">Ejecución • Paso 1 / 2</span>
+<span class="badge">Flujo autónomo • 1 / 2</span>
 
-# Dentro de `/implement`: puertas y frenos
+# Etapa 4: Workflow autónomo y salvaguardas
 
 <div class="two-cols">
 <div>
 
-### Bucle disciplinado de tareas
-1. **Preflight (fases 0–1):** rama, pruebas base y frescura de validación
-2. **Plan local (fase 2):** un único `project/PLAN_*.md` activo por rama
-3. **Ejecución (fases 3–4):** código + **Testing Triad** (Happy, Edge, Negative) + commit atómico
-4. **Puertas:** *Fast* (paquete) → *Dependency* (módulos vecinos) → *Final* (todo el repo)
+### Bucle en disco (`WORKFLOW.md`)
+- **Memoria externa:** un `project/PLAN_*.md` activo por rama sobrevive reinicios
+- **Testing Triad:** cada tarea cubre **Happy Path**, **Edge Cases** y **Negative Cases**
+- **Puertas (`TESTING_NOTES.md`):** *Fast* → *Dependency* → *Final*
+- **Commits atómicos:** solo archivos de la tarea, sin cambios ajenos ni secretos
 
 </div>
 <div>
 
-### Barreras estrictas
+### Frenos integrados
+
 <div class="callout warn">
-<strong>Circuit Breaker:</strong> Detener, marcar <code>blocked</code> y consultar al usuario tras <strong>2 intentos fallidos</strong> en una tarea o <strong>2 iteraciones de revisión</strong>.
+<strong>Circuit Breaker:</strong> Tras <strong>2 intentos fallidos</strong>, se detiene, marca <code>blocked</code>, registra evidencia y pide ayuda.
 </div>
 
-<div class="callout ok">
-<strong>Recuperación de contexto:</strong> Una sesión nueva retoma exactamente desde la última tarea pendiente en <code>project/PLAN_*.md</code>.
-</div>
+- Fallos de baseline, entorno o tests inestables no gastan reintentos
+- Tests en hardware o privilegiados piden confirmación
 
 </div>
 </div>
 
 <!--
-Los planes locales viven en project/ fuera de Git para no ensuciar el historial y a la vez sobrevivir límites de contexto. Los fallos de entorno o línea base se clasifican aparte para no consumir los 2 reintentos de implementación.
+Al guardar el plan en project/ fuera de Git, cualquier sesión nueva retoma desde la última tarea pendiente. Las puertas ejecutan las herramientas reales definidas en docs/TESTING_NOTES.md y el circuit breaker corta bucles infinitos.
 -->
 
 ---
 
 <!-- _class: compact -->
-<span class="badge">Ejecución • Paso 2 / 2</span>
+<span class="badge">Flujo autónomo • 2 / 2</span>
 
-# Revisión por roles y flujo real
+# Revisión por roles y cierre del ciclo
 
-<div class="two-cols">
-<div>
-
-### Diálogo de sesión real
-```text
-User:  /validate slidecast_pack_and_viewer
-Agent: Código auditado: 3 avisos resueltos,
-       sellado sha256:25a8a49389c6.
-User:  /implement
-Agent: 4 commits + pruebas Triad en verde.
-       Revisión fase 5 halló lang inseguro y
-       hueco SVG -> corregido con pruebas.
-       Archivado en docs/proposals/done/.
+```mermaid
+flowchart LR
+    Diff["Diff del plan<br/>base..HEAD"] --> RP["1. REVIEW_PLAN<br/>Rutas por rol"]
+    RP --> IR["2. INTERMEDIATE<br/>Checklists JIT"]
+    IR --> FR["3. FINAL_REVIEW<br/>Síntesis y escala"]
+    FR -->|"Critical / Warn"| Fix["Ciclo corto<br/>Máx. 2 vueltas"]
+    Fix --> FR
+    FR -->|"APPROVE"| Arch["Final Gate<br/>Archivo y Sync"]
 ```
 
-</div>
-<div>
-
-### Verificación automática de higiene
-```bash
-$ just -f agentic/Justfile lint-docs
-0 error(s), 0 warning(s)
-```
-
-- **3 etapas:** `REVIEW_PLAN` → `INTERMEDIATE` → `FINAL_REVIEW`
-- **Roles especialistas:** Security, Concurrency, Process Safety, Systems Architect
-- Subagentes paralelos (`REVIEW_AGENTS.md`) eliminan el sesgo de confirmación
-
-</div>
-</div>
+- **Roles por lenguaje** (Rust, Go, Python, F#, Bash): Concurrency, Unsafe, Process Safety, Systems Architect
+- **Escalado de severidad:** dos roles marcando `WARNING` en la misma zona escalan a `CRITICAL`
+- **Subagentes paralelos (`REVIEW_AGENTS.md`):** contexto limpio que elimina el sesgo del autor
+- **Cierre limpio:** Final gate en `HEAD`, archivar `DONE_*.md` y `proposals/done/`, actualizar `ARCHITECTURE.md` y `Sketch`
 
 <!--
-Pedir una autorrevisión en un solo paso suele omitir defectos sutiles en fronteras. La revisión multipaso por roles especialistas detecta fallos reales de seguridad y arquitectura, y agentic-lint.py vigila la frescura de las validaciones y la ausencia de enlaces rotos.
+Revisar el propio diff en una sola pasada deja escapar fallos sutiles. La Fase 5 ejecuta una revisión por roles en tres etapas, aplica correcciones acotadas y cierra sincronizando la arquitectura viva y el boceto.
 -->

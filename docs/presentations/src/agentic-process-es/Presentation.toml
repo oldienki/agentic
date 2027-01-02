@@ -1,6 +1,6 @@
 [presentation]
 title = "El proceso de desarrollo agéntico"
-subtitle = "De sesiones ad-hoc con IA a un flujo de ingeniería repetible"
+subtitle = "Por qué existe, dónde controla el humano y cómo usarlo"
 author = "Oldie"
 date = "2027-01"
 lang = "es"
@@ -28,20 +28,24 @@ max_code_lines = 16
 
 [[segments]]
 file = "problem.md"
-title = "Por qué importa la estructura"
+title = "El problema central"
 
 [[segments]]
 file = "lifecycle.md"
-title = "Ciclo de vida y rigor"
+title = "El ciclo del ingeniero"
 
 [[segments]]
-file = "setup.md"
-title = "Configuración del repositorio"
+file = "control.md"
+title = "Control y mundo real"
+
+[[segments]]
+file = "validation.md"
+title = "Validación previa al código"
 
 [[segments]]
 file = "execution.md"
-title = "Ejecución y revisión"
+title = "Flujo autónomo y revisión"
 
 [[segments]]
-file = "tradeoffs.md"
-title = "Compromisos y herramientas"
+file = "practice.md"
+title = "Uso diario y compromisos"

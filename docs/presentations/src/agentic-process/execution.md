@@ -1,74 +1,58 @@
 <!-- _class: compact -->
-<span class="badge">Execution • Step 1 / 2</span>
+<span class="badge">Execution & Review • 1 / 2</span>
 
-# Inside `/implement`: Gates & Guardrails
+# Stage 4: Autonomous Workflow & Guardrails
 
 <div class="two-cols">
 <div>
 
-### Disciplined Task Loop
-1. **Preflight (Phases 0–1):** check branch, baseline tests, validation freshness
-2. **Local Plan (Phase 2):** one `active` `project/PLAN_*.md` per branch
-3. **Execute (Phases 3–4):** code + **Testing Triad** (Happy, Edge, Negative) + atomic commit
-4. **Gates:** *Fast* (package) → *Dependency* (cross-module) → *Final* (full workspace)
+### Disk-Backed Task Loop (`WORKFLOW.md`)
+- **External memory:** one `active` local `project/PLAN_*.md` per branch survives context resets
+- **Testing Triad:** every code task covers **Happy Path**, **Edge Cases**, and **Negative Cases**
+- **Project gates (`TESTING_NOTES.md`):** *Fast* (package) → *Dependency* (cross-module) → *Final* (workspace)
+- **Atomic commits:** task-scoped staging only, checked for stray edits and secrets
 
 </div>
 <div>
 
-### Hard Guardrails
+### Built-In Safety Brakes
+
 <div class="callout warn">
-<strong>Circuit Breaker:</strong> Stop, mark <code>blocked</code>, and ask the user after <strong>2 failed fix attempts</strong> on a task or <strong>2 review-fix iterations</strong>.
+<strong>Circuit Breaker:</strong> After <strong>2 failed implementation fix attempts</strong>, stop, mark the plan <code>blocked</code>, log evidence, and ask the user.
 </div>
 
-<div class="callout ok">
-<strong>Fresh-Context Recovery:</strong> Resumed sessions pick up directly from the last incomplete task in <code>project/PLAN_*.md</code>.
-</div>
+- Baseline, environment, dependency, and flaky-test failures are classified separately and never waste retry budget
+- Hardware or privileged test tiers always ask confirmation
 
 </div>
 </div>
 
 <!--
-Local plans live in gitignored project/ so work-in-progress logs never pollute commit history while still surviving context resets. Baseline and environment failures are classified separately so they never consume the 2-retry implementation budget.
+Because plans live on disk in untracked project/, any fresh session resumes from the last incomplete task. Gates run the repository's real test tooling from docs/TESTING_NOTES.md, and the 2-attempt circuit breaker stops runaway fix loops cleanly.
 -->
 
 ---
 
 <!-- _class: compact -->
-<span class="badge">Execution • Step 2 / 2</span>
+<span class="badge">Execution & Review • 2 / 2</span>
 
-# Role-Based Review & Live Workflow
+# Multi-Pass Role Review & Closing the Loop
 
-<div class="two-cols">
-<div>
-
-### Real Session Dialogue
-```text
-User:  /validate slidecast_pack_and_viewer
-Agent: Audited live code: 3 warnings fixed,
-       stamped sha256:25a8a49389c6.
-User:  /implement
-Agent: 4 atomic commits + Triad tests pass.
-       Phase 5 role review found unsafe lang
-       path & SVG handler gap -> fixed + tested.
-       Archived to docs/proposals/done/.
+```mermaid
+flowchart LR
+    Diff["Plan Diff<br/>base..HEAD"] --> RP["1. REVIEW_PLAN<br/>Route by Role"]
+    RP --> IR["2. INTERMEDIATE<br/>JIT Role Checklists"]
+    IR --> FR["3. FINAL_REVIEW<br/>Dedup & Escalate"]
+    FR -->|"Critical / Warn"| Fix["Short Fix Loop<br/>Max 2 Iterations"]
+    Fix --> FR
+    FR -->|"APPROVE"| Arch["Final Gate<br/>Archive & Sync"]
 ```
 
-</div>
-<div>
-
-### Automated Hygiene Check
-```bash
-$ just -f agentic/Justfile lint-docs
-0 error(s), 0 warning(s)
-```
-
-- **3-stage review:** `REVIEW_PLAN` → `INTERMEDIATE` → `FINAL_REVIEW`
-- **Specialist roles:** Security, Concurrency, Process Safety, Systems Architect
-- Optional parallel sub-agents (`REVIEW_AGENTS.md`) remove confirmation bias
-
-</div>
-</div>
+- **Specialist roles per language** (Rust, Go, Python, F#, Bash): e.g. Concurrency, Unsafe, Process Safety, Architect
+- **Severity escalation:** two roles flagging `WARNING` on the same region auto-escalate to `CRITICAL`
+- **Parallel role agents (`REVIEW_AGENTS.md`):** optional clean-context sub-agents eliminate author bias
+- **Clean closure:** Final gate on `HEAD`, archive `DONE_*.md` & `proposals/done/`, sync `ARCHITECTURE.md` & `Sketch`
 
 <!--
-Asking one agent pass to review its own diff misses subtle boundary bugs. Multi-pass specialist roles inspect security, concurrency, and architecture separately, and agentic-lint.py enforces validation freshness and zero dead proposal links across docs.
+Single-pass self-review misses subtle bugs. Phase 5 runs a three-stage role-based review over the full branch diff, uses a shortened targeted fix-validation cycle for findings, and finishes by updating live architecture and sketch roadmaps.
 -->

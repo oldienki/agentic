@@ -837,12 +837,10 @@
           <div class="sub-overlay" id="p-sub-overlay" aria-live="polite"></div>
         </div>
         <div class="progress-row" id="p-progress-row">
-          <span id="p-time-cur">00:00</span>
           <div class="progress-track">
             <input type="range" min="0" max="1000" value="0" class="progress-range" id="p-progress" aria-label="Seek timeline" />
             <div class="chapter-ticks" id="p-ticks"></div>
           </div>
-          <span id="p-time-dur">00:00</span>
         </div>
         <div class="controls">
           <button type="button" class="ctrl-btn hidden" id="p-play" aria-label="Play" title="Play">${ICON_PLAY}</button>
@@ -876,8 +874,6 @@
       progressRow: playerShadow.getElementById("p-progress-row"),
       progress: playerShadow.getElementById("p-progress"),
       ticks: playerShadow.getElementById("p-ticks"),
-      timeCur: playerShadow.getElementById("p-time-cur"),
-      timeDur: playerShadow.getElementById("p-time-dur"),
       btnPlay: playerShadow.getElementById("p-play"),
       btnPrev: playerShadow.getElementById("p-prev"),
       btnNext: playerShadow.getElementById("p-next"),
@@ -1389,8 +1385,6 @@
       pEls.ticks.replaceChildren();
       if (isDeepDive) {
         const durMs = langData.audio.duration_ms || 0;
-        pEls.timeDur.textContent = formatTime(durMs);
-        pEls.timeCur.textContent = "00:00";
         if (durMs > 0) {
           chapters.forEach(ch => {
             if (typeof ch.start_ms === "number" && ch.start_ms > 0 && ch.start_ms < durMs) {
@@ -1728,7 +1722,6 @@
         ? pEls.audio.duration * 1000
         : (langData.audio?.duration_ms || 0);
       const curMs = (pEls.audio.currentTime || 0) * 1000;
-      pEls.timeCur.textContent = formatTime(curMs);
       updatePlayButtonLabel(curMs);
       if (durMs > 0) {
         pEls.progress.value = String(Math.round((curMs / durMs) * 1000));

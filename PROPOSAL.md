@@ -76,6 +76,7 @@ Answer discoverable questions through codebase exploration instead of asking the
 A blocking question is a gap that changes the proposal's scope, trade-offs, or implementation plan depending on its answer.
 Classify each question:
 - **Discoverable:** The codebase, existing documentation, or version control history contains the answer. Answer it through exploration. Do not ask the user.
+- **Empirical:** Static reading cannot settle whether a framework API, closed-source SDK, kernel/OS capability, network topology, or algorithm behaves as assumed. Recommend running [RESEARCH.md](RESEARCH.md) (`/research`) as an isolated spike and recording the pinned verdict in `docs/research/<slug>.md` before locking proposal terms.
 - **Blocking:** Only the user can resolve the answer. Ask the user.
 
 ### 1.4 Ask the User

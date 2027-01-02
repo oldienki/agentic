@@ -86,7 +86,7 @@ just -f agentic/Justfile bootstrap --init-notes
 This single command wires up the whole integration:
 
 1. Symlinks `AGENTS.md` in the repository root to `agentic/AGENTS.md` (the master router that agents read first).
-2. Registers all twelve thin skills from `agentic/skills/` into `.claude/skills/` and `.agents/skills.json`, pruning any stale links left over from upgrades.
+2. Registers all thin skills from `agentic/skills/` into `.claude/skills/` and `.agents/skills.json`, pruning any stale links left over from upgrades.
 3. Creates the local `project/` directory and warns you if Git does not ignore it (add `project/` to `~/.config/git/ignore` or `.git/info/exclude` so local plans and review logs never end up in commits).
 4. Creates a starter `docs/NOTES.md` when `--init-notes` is passed and the file does not already exist.
 
@@ -144,6 +144,7 @@ If you modify `agentic/` itself, run `just -f agentic/Justfile test` and `just -
 The same skill-and-workflow pattern covers adjacent engineering work:
 
 - **Architecture & docs:** `/re-architect` (`docs/ARCHITECTURE.md`), `/article` (human-facing guides like this one), `/revision` (release/version history from Git commits or tags), and `/request` (minimal reproductions and upstream bug/feature reports).
+- **Empirical research & spikes:** `/research` (`RESEARCH.md`) runs isolated framework/SDK probes (composing with `/ghidra`), OS/kernel checks in Docker/QEMU/KVM or external target benches, network and traffic simulations, and controlled benchmarks—standalone or before locking/validating a proposal.
 - **Standalone reviews:** `/review` runs the three-stage role-based review on any branch, commit range, or diff outside of an active plan.
 - **Containerized tools:** `/presentation` (Marp + Mermaid decks to PDF/HTML/PPTX), `/deepdive` (two-host technical audio and narrated slide videos using local ONNX TTS), and `/ghidra` (headless Ghidra MCP server for inspecting closed-source binaries or SDKs).
 
@@ -168,7 +169,7 @@ Using a structured process involves real trade-offs. Understanding them makes it
 - **End-to-end lifecycle & artifact map:** [`PROCESS.md`](../PROCESS.md) — Authoritative lifecycle stages, cardinality rules, and entry-point table.
 - **Core stage workflows:** [`SKETCH.md`](../SKETCH.md), [`PROPOSAL.md`](../PROPOSAL.md), [`VALIDATE.md`](../VALIDATE.md), and [`WORKFLOW.md`](../WORKFLOW.md) — Exact phase procedures, change tiers, verification gates, circuit breakers, and archival rules.
 - **Code review workflows:** [`REVIEW.md`](../REVIEW.md) and [`REVIEW_AGENTS.md`](../REVIEW_AGENTS.md) — Three-stage role-based review specification, escalation rules, and parallel sub-agent protocol.
-- **Documentation workflows:** [`REARCHITECT.md`](../REARCHITECT.md), [`STYLE.md`](../STYLE.md), [`ARTICLE.md`](../ARTICLE.md), [`REVISION.md`](../REVISION.md), and [`REQUEST.md`](../REQUEST.md) — Rules for AI-facing specs, human articles, changelogs, and upstream reports.
+- **Documentation & research workflows:** [`REARCHITECT.md`](../REARCHITECT.md), [`STYLE.md`](../STYLE.md), [`ARTICLE.md`](../ARTICLE.md), [`REVISION.md`](../REVISION.md), [`REQUEST.md`](../REQUEST.md), and [`RESEARCH.md`](../RESEARCH.md) — Rules for AI-facing specs, human articles, changelogs, upstream reports, and empirical investigations.
 - **Framework architecture & setup reference:** [`README.md`](../README.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`Justfile`](../Justfile) — Supported languages, directory layout, tool commands, and architectural invariants.
 - **Automation scripts:** [`scripts/bootstrap.py`](../scripts/bootstrap.py) and [`scripts/agentic-lint.py`](../scripts/agentic-lint.py) — Repository onboarding and automated validation/linting checks.
 - **Recent framework milestones (in `agentic/` Git history):**

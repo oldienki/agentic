@@ -46,7 +46,7 @@ Check at minimum:
 - **Existence:** Every file, module, type, function, config key, and interface the proposal references actually exists at the stated path.
 - **Accuracy of the Current Architecture section:** The described data flows, ownership, concurrency model, and invariants match what the code actually does — not what the names suggest.
 - **File impact lists:** The "Files to touch" entries in the Implementation Plan are complete. Search the codebase for additional dependents (imports, callers, config consumers, build files) that the proposal missed.
-- **Feasibility of technical steps:** Each implementation step is possible with the project's actual toolchain, dependency versions, and platform constraints. Flag steps that assume APIs, language features, or libraries the project does not have.
+- **Feasibility of technical steps:** Each implementation step is possible with the project's actual toolchain, dependency versions, and platform constraints. Flag steps that assume APIs, language features, or libraries the project does not have. When runtime feasibility depends on unverified OS/kernel features, closed-source SDK behavior, network conditions, or performance limits that static code reading cannot prove, record an empirical gap (`critical` if it blocks core design, `warning` otherwise) and recommend running [RESEARCH.md](RESEARCH.md) (`/research`) before proceeding.
 - **Reference validity:** Documentation references in the proposal (internal docs, source anchors, external links) exist and say what the proposal claims they say, to the extent verifiable locally.
 
 Record each discrepancy as a finding. Do not fix anything in this phase.

@@ -108,8 +108,10 @@ Skip Stage 1 only for small changes or when the user explicitly starts at a late
 | Freshly validated proposal ready to build | Stage 4 ([WORKFLOW.md](WORKFLOW.md)) | 4 |
 | Typo, docs or comment edit, or a fix of at most 10 lines in one source file (Trivial Criteria) | [WORKFLOW.md](WORKFLOW.md) Trivial Path | Trivial Path only, after user confirmation |
 | Small bug fix or local refactor with no architectural change | Stage 4 ([WORKFLOW.md](WORKFLOW.md)) | 4 (Standard or Minor tier) |
+| Standalone empirical R&D, benchmark, OS/network sim, or pre-proposal feasibility spike | [RESEARCH.md](RESEARCH.md) | On-demand research (standalone or before Stages 2–3) |
 | Standalone code review or PR audit | [REVIEW.md](REVIEW.md) + `agentic/lang/<lang>/REVIEW.md` | Review only |
 
+If Stages 1–3 uncover an empirical feasibility or runtime question that static codebase inspection cannot resolve, run [RESEARCH.md](RESEARCH.md) in isolated `project/research/<slug>/` scratch space and record the verdict in `docs/research/<slug>.md` before locking proposal terms.
 If a Stage 4 task uncovers a requirement or constraint that changes system architecture, pause implementation and move back to Stage 2 ([PROPOSAL.md](PROPOSAL.md)) before altering architectural boundaries.
 
 ---
@@ -124,6 +126,8 @@ If a Stage 4 task uncovers a requirement or constraint that changes system archi
 | Current Architecture | `docs/ARCHITECTURE.md` | Single | Yes | Living ground truth | [REARCHITECT.md](REARCHITECT.md) |
 | Testing Notes | `docs/TESTING_NOTES.md` | Single (+ linked docs) | Yes | Living testing reference | Project / [WORKFLOW.md](WORKFLOW.md) |
 | Project Notes | `docs/NOTES.md` | Single | Yes | Living project-specific engineering constraints | Project / [AGENTS.md](AGENTS.md) |
+| Research Report | `docs/research/<slug>.md` | Multiple allowed | Yes | `active` → `concluded` / `superseded` | [RESEARCH.md](RESEARCH.md) |
+| Research Scratch | `project/research/<slug>/` | Multiple allowed | No (local-only) | Isolated per experiment; clean up after report | [RESEARCH.md](RESEARCH.md) |
 | Review Reports | `project/reviews/<review_name>/` (`REVIEW_PLAN.md`, `INTERMEDIATE_REVIEW.md`, `FINAL_REVIEW.md`) | Per review pass | No (local audit trail) | Created per review pass | [REVIEW.md](REVIEW.md) + `agentic/lang/<lang>/REVIEW.md` |
 
 > **Reference rule:** Documents in `docs/` and `README.md` never link to proposals (see [STYLE.md](STYLE.md), References in Documentation).

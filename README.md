@@ -23,9 +23,10 @@ This README is an overview. Each workflow file is the single source of its own r
 | Presentations | [PRESENTATION.md](PRESENTATION.md) | Markdown + Mermaid decks built to PDF/HTML/PPTX in Docker. |
 | Slidecasts | [SLIDECAST.md](SLIDECAST.md) | 3-language (`en`/`ru`/`es`), dual-theme (`light`/`dark`) blog HTML + inline SVG slidecasts. |
 | Deep Dives | [DEEPDIVE.md](DEEPDIVE.md) | Two-host audio and slide videos with local ONNX TTS. |
+| Empirical research | [RESEARCH.md](RESEARCH.md) | Standalone R&D, pre-proposal feasibility spikes, OS/network simulations, and benchmarks composing other skills. |
 | Binary investigation | [GHIDRA.md](GHIDRA.md) | Closed-source binaries and SDKs through a headless Ghidra MCP server. |
 
-Document templates live in [templates/](templates/): [plan.md](templates/plan.md), [proposal.md](templates/proposal.md), and [sketch.md](templates/sketch.md).
+Document templates live in [templates/](templates/): [plan.md](templates/plan.md), [proposal.md](templates/proposal.md), [sketch.md](templates/sketch.md), and [research.md](templates/research.md).
 
 ## Language Support
 
@@ -71,6 +72,7 @@ Keep `AGENTS.md` generic. Put every project-specific rule in `docs/NOTES.md`.
 | Presentations | `tools/presentation/presentation.py` | `check`, `preview`, `build` for decks under `docs/presentations/`. |
 | Deep Dives | `tools/deepdive/deepdive.py` | `check`, `preview`, `build` for episodes under `docs/deepdives/`. |
 | Ghidra MCP | `tools/ghidra/ghidra-mcp.py` | Runs and connects the headless Ghidra MCP server. |
+| Research helper | `tools/research/research.py` | Host capability probe (`env`), experiment scaffolding (`init`), benchmark stats (`stats`), and scoped `cleanup`. |
 
 Run `just -f agentic/Justfile test` for every unit test suite (no Docker required), and `just -f agentic/Justfile --list` for every recipe.
 
@@ -84,7 +86,7 @@ agentic/
 ├── lang/<lang>/         ← <LANG>_WORKFLOW.md, <LANG>_ARCHITECT.md, REVIEW.md, review_roles/, notes/
 ├── skills/<name>/       ← thin skills that point at the workflows
 ├── scripts/             ← agentic-lint.py, link-skills.py, tests/
-├── tools/               ← presentation, deepdive, and ghidra tooling with Dockerfiles and tests
+├── tools/               ← presentation, deepdive, ghidra, and research tooling with Dockerfiles and tests
 └── Justfile
 ```
 

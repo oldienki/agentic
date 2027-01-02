@@ -33,6 +33,7 @@ Default lifecycle: **Sketch** (`SKETCH.md`) → **Proposal** (`PROPOSAL.md`) →
 | Technical Presentations (Markdown + Mermaid → PDF/HTML/PPTX) | `agentic/PRESENTATION.md` | `agentic/skills/presentation/SKILL.md` (`presentation`) |
 | Multilingual Dual-Theme Blog Slidecasts (3 langs × light/dark, HTML + inline SVG) | `agentic/SLIDECAST.md` | `agentic/skills/slidecast/SKILL.md` (`slidecast`) |
 | Technical Audio & Slide-Video Deep Dives (Local ONNX TTS) | `agentic/DEEPDIVE.md` | `agentic/skills/deepdive/SKILL.md` (`deepdive`) |
+| Empirical Research / Feasibility Spike / Benchmarks / OS & Network Sim | `agentic/RESEARCH.md` | `agentic/skills/research/SKILL.md` (`research`; composes `ghidra`, `request`, external benches) |
 | Closed-Source Binary / SDK Reverse Engineering (Ghidra MCP) | `agentic/GHIDRA.md` | `agentic/skills/ghidra/SKILL.md` (`ghidra`) |
 | Direct Q&A / Explanation of Existing Code | Answer directly via codebase exploration. Do not invoke a workflow. | — |
 
@@ -49,6 +50,7 @@ Language workflows for `WORKFLOW.md` Phase 4: `rust`, `go`, `python`, `fs`, `bas
 | `docs/SKETCH.md` or `docs/sketches/<name>.md` | AI + User (`agentic/STYLE.md`) | Living high-level visions and phased roadmaps (`agentic/SKETCH.md`); sliced into proposals, never executed directly. |
 | `docs/proposals/<name>.md` | AI + User (`agentic/STYLE.md`) | Concrete architecture change proposals (`agentic/PROPOSAL.md`, `agentic/VALIDATE.md`); archived to `docs/proposals/done/<yymmdd>_<name>.md`. |
 | `docs/presentations/` & `docs/deepdives/` | Mixed | Modular slide decks (`agentic/PRESENTATION.md`), multilingual dual-theme blog slidecasts (`agentic/SLIDECAST.md`), and local TTS audio/video Deep Dives (`agentic/DEEPDIVE.md`). |
+| `docs/research/<slug>.md` | AI + User (`agentic/STYLE.md`) | Pinned empirical research reports, feasibility spikes, OS/network simulations, and benchmarks (`agentic/RESEARCH.md`). |
 | `docs/re-notes/` & `docs/re-exports/` | AI (`agentic/STYLE.md`) | Ghidra reverse-engineering reports, persistent annotations, and exported `.c`/`.h` views (`agentic/GHIDRA.md`, `.ghidra.json`). |
 
 ## Non-Negotiable Rules

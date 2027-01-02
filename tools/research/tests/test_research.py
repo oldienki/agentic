@@ -309,6 +309,30 @@ class TestCleanup(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertIn("No tracked resources found", out.getvalue())
 
+    def test_cleanup_retains_failed_pids_and_surfaces_netns_list_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scratch = root / "project" / "research" / "perm_test"
+            scratch.mkdir(parents=True)
+            pids = scratch / ".pids"
+            pids.write_text("11111\n22222\n", encoding="utf-8")
+
+            probe = FakeProbe(
+                binaries={"ip": "/usr/sbin/ip"},
+                run_map={("ip", "netns", "list"): res.CmdResult(124, "", "", timed_out=True)},
+                sigterm_outcomes={11111: "terminated", 22222: "permission-denied: EPERM"},
+            )
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = res.main(["cleanup", "perm_test", "--root", tmp, "--format", "json"], probe=probe)
+            self.assertEqual(rc, 1)
+            payload = json.loads(out.getvalue())
+            self.assertEqual(pids.read_text(encoding="utf-8"), "22222\n")
+            netns_actions = [a for a in payload["actions"] if a["kind"] == "netns"]
+            self.assertEqual(len(netns_actions), 1)
+            self.assertEqual(netns_actions[0]["status"], "skipped")
+            self.assertIn("timeout after 5s", netns_actions[0]["detail"])
+
 
 if __name__ == "__main__":
     unittest.main()

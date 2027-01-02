@@ -678,14 +678,20 @@ def cleanup_research(
                         actions.append(CleanupAction("docker", cid, "removed"))
                     else:
                         actions.append(CleanupAction("docker", cid, "error", rm.stderr.strip() or f"exit {rm.returncode}"))
-        elif listed.timed_out or listed.stderr.strip():
-            actions.append(CleanupAction("docker", f"label=agentic.research={slug}", "skipped", listed.stderr.strip() or "timeout"))
+        elif listed.timed_out or listed.returncode != 0:
+            detail = (
+                f"timeout after {DEFAULT_TIMEOUT_SECS:.0f}s"
+                if listed.timed_out
+                else (listed.stderr.strip() or f"exit {listed.returncode}")
+            )
+            actions.append(CleanupAction("docker", f"label=agentic.research={slug}", "skipped", detail))
 
     # 2. Tracked PIDs in project/research/<slug>/.pids
     pids_file = ensure_contained(resolved_root, scratch_dir / ".pids")
     if pids_file.is_file():
         self_pid = sys_probe.current_pid()
         seen_pids: set[int] = set()
+        failed_pids: list[int] = []
         for raw_line in pids_file.read_text(encoding="utf-8").splitlines():
             line = raw_line.strip()
             if not line or line.startswith("#"):
@@ -708,9 +714,13 @@ def cleanup_research(
                 if outcome in ("terminated", "not-running"):
                     actions.append(CleanupAction("pid", str(pid), outcome))
                 else:
+                    failed_pids.append(pid)
                     actions.append(CleanupAction("pid", str(pid), "error", outcome))
         if not dry_run:
-            pids_file.unlink(missing_ok=True)
+            if failed_pids:
+                pids_file.write_text("\n".join(str(p) for p in failed_pids) + "\n", encoding="utf-8")
+            else:
+                pids_file.unlink(missing_ok=True)
 
     # 3. Prefixed Linux network namespaces
     prefix = f"res_{slug}_"
@@ -731,7 +741,19 @@ def cleanup_research(
                     if rm_ns.returncode == 0 and not rm_ns.timed_out:
                         actions.append(CleanupAction("netns", ns_name, "removed"))
                     else:
-                        actions.append(CleanupAction("netns", ns_name, "error", rm_ns.stderr.strip() or f"exit {rm_ns.returncode}"))
+                        detail = (
+                            f"timeout after {DEFAULT_TIMEOUT_SECS:.0f}s"
+                            if rm_ns.timed_out
+                            else (rm_ns.stderr.strip() or f"exit {rm_ns.returncode}")
+                        )
+                        actions.append(CleanupAction("netns", ns_name, "error", detail))
+        else:
+            detail = (
+                f"timeout after {DEFAULT_TIMEOUT_SECS:.0f}s"
+                if ns_list.timed_out
+                else (ns_list.stderr.strip() or f"exit {ns_list.returncode}")
+            )
+            actions.append(CleanupAction("netns", f"{prefix}*", "skipped", detail))
 
     return CleanupReport(slug=slug, dry_run=dry_run, actions=actions)
 

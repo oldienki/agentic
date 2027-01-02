@@ -14,9 +14,8 @@ segment_pause_ms = 500
 normalize_loudness = true
 
 [voices]
-"Алекс" = { voice = "aidar", speed = 1.0, role = "Ведущий" }
-"Майя" = { voice = "xenia", speed = 1.0, role = "Архитектор" }
-"Сэм" = { voice = "eugene", speed = 1.0, role = "Скептик" }
+"Оксана" = { voice = "xenia", speed = 1.0, role = "Ведущая" }
+"Евгений" = { voice = "eugene", speed = 1.0, role = "Эксперт" }
 
 [pronunciation]
 "AI" = "эй ай"

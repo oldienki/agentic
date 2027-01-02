@@ -329,44 +329,74 @@ def default_voices_toml(engine_name: str, lang: str, speakers: int = 2) -> str:
         raise ValueError(f"Unsupported speaker count '{speakers}' (expected 2 or 3)")
     if engine_name == "silero":
         lines = [
-            'Alex = { voice = "aidar", speed = 1.0, role = "Host" }',
-            'Maya = { voice = "xenia", speed = 1.0, role = "Architect" }',
+            '"Оксана" = { voice = "xenia", speed = 1.0, role = "Ведущая" }',
+            '"Евгений" = { voice = "eugene", speed = 1.0, role = "Эксперт" }',
         ]
         if speakers == 3:
-            lines.append('Sam = { voice = "eugene", speed = 1.0, role = "Skeptic" }')
+            lines.append('"Айдар" = { voice = "aidar", speed = 1.0, role = "Скептик" }')
         return "\n".join(lines) + "\n"
     if engine_name == "piper":
         if lang == "ru":
             lines = [
-                'Alex = { voice = "ru_RU-dmitri-medium", speed = 1.0, role = "Host" }',
-                'Maya = { voice = "ru_RU-irina-medium", speed = 1.0, role = "Architect" }',
+                '"Оксана" = { voice = "ru_RU-irina-medium", speed = 1.0, role = "Ведущая" }',
+                '"Евгений" = { voice = "ru_RU-dmitri-medium", speed = 1.0, role = "Эксперт" }',
             ]
             if speakers == 3:
-                lines.append('Sam = { voice = "ru_RU-denis-medium", speed = 1.0, role = "Skeptic" }')
+                lines.append('"Денис" = { voice = "ru_RU-denis-medium", speed = 1.0, role = "Скептик" }')
             return "\n".join(lines) + "\n"
         lines = [
-            'Alex = { voice = "en_US-ryan-medium", speed = 1.0, role = "Host" }',
-            'Maya = { voice = "en_US-lessac-medium", speed = 1.0, role = "Architect" }',
+            'Anna = { voice = "en_US-lessac-medium", speed = 1.0, role = "Host" }',
+            'Michael = { voice = "en_US-ryan-medium", speed = 1.0, role = "Expert" }',
         ]
         if speakers == 3:
             lines.append('Sam = { voice = "en_US-amy-medium", speed = 1.0, role = "Skeptic" }')
         return "\n".join(lines) + "\n"
     if lang == "es":
         lines = [
-            'Alex = { voice = "em_alex", speed = 1.08, role = "Host" }',
-            'Maya = { voice = "ef_dora", speed = 1.05, role = "Architect" }',
+            'Blanca = { voice = "ef_dora:0.65+af_bella:0.35", speed = 1.06, role = "Anfitriona" }',
+            'Alex = { voice = "em_alex", speed = 1.08, role = "Experto" }',
         ]
         if speakers == 3:
-            lines.append('Sam = { voice = "em_santa", speed = 1.06, role = "Skeptic" }')
+            lines.append('Mateo = { voice = "em_santa", speed = 1.06, role = "Escéptico" }')
         return "\n".join(lines) + "\n"
     # Default: kokoro (natural English multi-speaker)
     lines = [
-        'Alex = { voice = "am_michael", speed = 1.24, role = "Host" }',
-        'Maya = { voice = "af_heart", speed = 1.14, role = "Architect" }',
+        'Anna = { voice = "af_heart", speed = 1.12, role = "Host" }',
+        'Michael = { voice = "am_michael", speed = 1.18, role = "Expert" }',
     ]
     if speakers == 3:
-        lines.append('Sam = { voice = "am_adam", speed = 1.16, role = "Skeptic" }')
+        lines.append('Sam = { voice = "am_adam", speed = 1.14, role = "Skeptic" }')
     return "\n".join(lines) + "\n"
+
+
+def _starter_intro_md(engine_name: str, lang: str, speakers: int) -> str:
+    if lang == "ru":
+        third = "Денис" if engine_name == "piper" else "Айдар"
+        body = (
+            "# Вступление\n\n"
+            "**Оксана:** Привет, я Оксана! Сегодня разберём основную идею этого материала и посмотрим, как всё устроено на практике.\n\n"
+            "**Евгений:** Привет, Оксана! А я дополню картину деталями из документации и исходного кода проекта.\n"
+        )
+        if speakers == 3:
+            body += f"\n**{third}:** А я проверю слабые места и пограничные сценарии, где решение может дать сбой.\n"
+        return body
+    if lang == "es":
+        body = (
+            "# Introducción\n\n"
+            "**Blanca:** ¡Hola, soy Blanca! Hoy recorremos la idea principal de este tema y por qué importa en la práctica.\n\n"
+            "**Alex:** Hola, Blanca. Yo aportaré los detalles técnicos directamente desde la documentación y el código fuente.\n"
+        )
+        if speakers == 3:
+            body += "\n**Mateo:** Y yo pondré a prueba los compromisos y casos límite cuando el sistema escala.\n"
+        return body
+    body = (
+        "# Opening\n\n"
+        "**Anna:** Hi, I'm Anna! Today we are walking through the core idea behind this topic and why it matters in practice.\n\n"
+        "**Michael:** Hey Anna! I will fill in the concrete mechanics and trade-offs straight from the project docs and source code.\n"
+    )
+    if speakers == 3:
+        body += "\n**Sam:** And I will push back on every assumption and ask what breaks when the workload scales.\n"
+    return body
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -436,15 +466,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     )
     (src_dir / "DeepDive.toml").write_text(manifest_text, encoding="utf-8")
 
-    intro_md = (
-        "# Opening\n\n"
-        "**Alex:** Welcome to this technical deep dive. Today we are unpacking the core design and what trips people up in practice.\n\n"
-        "**Maya:** Right, and instead of reading documentation bullet by bullet, let's walk through a real failure scenario step by step.\n"
-    )
-    if speakers == 3:
-        intro_md += (
-            "\n**Sam:** And I will push back on every assumption and ask what breaks when the workload scales.\n"
-        )
+    intro_md = _starter_intro_md(engine_name, lang, speakers)
     (src_dir / "intro.md").write_text(intro_md, encoding="utf-8")
 
     rel_src = src_dir.relative_to(project_root)

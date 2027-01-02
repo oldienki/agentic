@@ -2,28 +2,24 @@
 
 <!-- slide: lifecycle.md#1 -->
 
-**Alex:** Recorramos las cuatro etapas. ¿Cómo pasa una idea a ser código integrado?
+**Blanca:** La guía plantea cuatro etapas: sketch, proposal, validación e implementación, cerrando con la sincronización documental. Alex, ¿qué hace que la validación sea tan distinta de simplemente releer un documento?
 
-**Maya:** La primera etapa es un sketch barato para explorar dirección y trazar la hoja de ruta, nunca se ejecuta directo. La segunda fija un corte concreto en un proposal autocontenido. La tercera es la validación contra el código vivo, sellando una huella SHA256.
+**Alex:** Buena pregunta, Blanca. La validación contrasta cada archivo, función e invariante citado con el repositorio vivo, y luego el linter calcula una huella SHA256 del cuerpo del proposal. Si otro commit toca cualquiera de esos archivos antes de planificar, el linter marca la validación como obsoleta automáticamente.
 
-**Sam:** ¿Para qué sellar con SHA256 si ya revisamos la especificación?
-
-**Maya:** Porque a menudo entran otros commits mientras el proposal espera. El linter detecta la deriva automáticamente y exige revalidar antes de escribir código. La cuarta etapa ejecuta atómicamente y cierra sincronizando la arquitectura.
+**Blanca:** Así ningún agente empieza a programar sobre una especificación desfasada.
 
 <!-- slide: lifecycle.md#2 -->
 
-**Sam:** Tiene sentido para un subsistema nuevo. ¿Pero qué pasa si solo corrijo una errata o un fallo de cinco líneas?
+**Blanca:** Ahora bien, alguien podría pensar que esto es excesivo para un arreglo mínimo. La guía habla de rigor proporcional: ¿cómo decide cuánta estructura necesita cada cambio?
 
-**Alex:** Ahí entra el rigor proporcional.
+**Alex:** Divide el trabajo en tres niveles: Trivial, Minor y Standard. Erratas, mejoras de documentación y correcciones locales de hasta diez líneas usan el camino trivial: confirmar con el usuario, añadir un test de regresión, pasar la puerta rápida y hacer commit.
 
-**Maya:** Las erratas, mejoras de documentación y arreglos locales de hasta diez líneas siguen el camino trivial: confirmación del usuario, test de regresión, puerta rápida y un commit, sin proposal ni plan.
+**Blanca:** ¿Y cuándo salta el freno de seguridad?
 
-**Sam:** ¿Salvo que esas cinco líneas toquen autenticación o un bloqueo compartido?
-
-**Maya:** Justo ahí entra Risk Override: cualquier cambio en seguridad, APIs públicas, esquemas, concurrencia o infraestructura se eleva automáticamente a un plan estándar completo.
+**Alex:** En cuanto un cambio toca una categoría de alto riesgo: autenticación, APIs públicas, esquemas, concurrencia o infraestructura. Risk Override promueve automáticamente incluso cinco líneas a un plan Standard completo.
 
 <!-- slide: setup.md#1 -->
 
-**Alex:** ¿Qué tan complejo es conectarlo a un repositorio existente?
+**Blanca:** ¿Cómo se integra todo esto en un repositorio que ya existe?
 
-**Maya:** Un único comando idempotente enlaza el enrutador principal, registra todos los skills y crea las notas del proyecto. Nunca bifurcas las reglas genéricas del marco: las particularidades del repositorio viven limpiamente aparte en las notas locales.
+**Alex:** Un único comando idempotente enlaza el enrutador principal, registra todos los skills en los clientes locales, crea la carpeta local sin versionar para planes y genera las notas del proyecto. Nunca bifurcas las reglas genéricas del marco: los comandos y particularidades viven limpios en las notas locales.

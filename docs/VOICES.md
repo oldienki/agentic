@@ -1,100 +1,101 @@
 # VOICES.md — Multi-Language Voice Catalog & Default Persona Roles
 
-This catalog defines the **five recommended local CPU voices** for each supported blog slidecast language (`en`, `ru`, `es`) and assigns **default persona roles to three of the five** (`Host`, `Architect`, `Skeptic`).
+This catalog defines the **five recommended local CPU voices** for each supported blog slidecast language (`en`, `ru`, `es`) and assigns **default persona roles** for DeepDive narration.
 
-Authors and agents use this reference when writing a source document brief or scaffolding `DeepDive.toml` manifests under `docs/deepdives/src/<slug>/`. All voices run 100% offline on CPU inside the `deepdive-kokoro` (EN/ES) and `deepdive-silero` (RU) Docker images.
+## Default 2-Role Knowledge Model
+
+By default, narrated slidecasts use a **2-role conversation** (**Host + Expert**):
+
+1. **Host (Ведущая / Anfitriona):** Introduces herself by name, guides the narrative arc of the slidecast, and frames questions from the **general meaning of the source document** (the article or primary doc the slidecast is built from).
+2. **Expert (Эксперт / Experto):** Addresses the Host by name and draws from **all available project documentation and live source code** to explain mechanics, invariants, concrete commands, edge cases, and architectural trade-offs.
+
+When a topic benefits from a third perspective (for example a dedicated skeptic or reviewer), pass `--speakers 3` or declare a 3-person cast in a source document's `<!-- slidecast-brief ... -->` block.
 
 ---
 
 ## English (`en` — `engine = "kokoro"`, 24 kHz)
 
-| # | Voice ID | Gender & Accent | Default Speed | Default Role | Character Fit |
-| :---: | :--- | :--- | :---: | :--- | :--- |
-| 1 | `am_michael` | Male (US) | `1.18` | **Host** *(default #1)* | Warm, energetic presenter; steers transitions and summarizes takeaways. |
-| 2 | `af_heart` | Female (US) | `1.12` | **Architect** *(default #2)* | Clear, expressive explainer; walks through system internals and invariants. |
-| 3 | `am_adam` | Male (US) | `1.14` | **Skeptic** *(default #3)* | Direct, crisp challenger; probes edge cases, risks, and operational cost. |
-| 4 | `bf_emma` | Female (UK) | `1.10` | *Alternate: Reviewer* | Calm, articulate reviewer; well suited for audits, security, and trade-offs. |
-| 5 | `bm_george` | Male (UK) | `1.08` | *Alternate: Practitioner* | Measured, analytical tone; strong for benchmarks and field stories. |
+| # | Voice ID | Persona Name | Gender & Accent | Default Speed | Default Role | Character Fit |
+| :---: | :--- | :--- | :--- | :---: | :--- | :--- |
+| 1 | `af_heart` | **Anna** | Female (US) | `1.12` | **Host** *(default #1)* | Expressive, warm host; narrates the main story from the source document. |
+| 2 | `am_michael` | **Michael** | Male (US) | `1.18` | **Expert** *(default #2)* | Grounded, confident expert; clarifies details from project docs and source code. |
+| 3 | `am_adam` | Sam | Male (US) | `1.14` | *Optional #3: Skeptic* | Direct challenger; probes operational cost, edge cases, and scaling risks. |
+| 4 | `bf_emma` | Emma | Female (UK) | `1.10` | *Alternate #4: Reviewer* | Calm, articulate reviewer; well suited for security and code audits. |
+| 5 | `bm_george` | George | Male (UK) | `1.08` | *Alternate #5: Practitioner* | Measured analytical voice for benchmarks and production stories. |
 
-Default 3-persona `[voices]` block (`deepdive.py init --lang en --speakers 3`):
+Default 2-persona `[voices]` block (`deepdive.py init --lang en`):
 
 ```toml
 [voices]
-Alex = { voice = "am_michael", speed = 1.18, role = "Host" }
-Maya = { voice = "af_heart", speed = 1.12, role = "Architect" }
-Sam = { voice = "am_adam", speed = 1.14, role = "Skeptic" }
+Anna = { voice = "af_heart", speed = 1.12, role = "Host" }
+Michael = { voice = "am_michael", speed = 1.18, role = "Expert" }
 ```
 
 ---
 
 ## Russian (`ru` — `engine = "silero"` v5, 48 kHz)
 
-Silero TTS v5 is the default Russian engine (`put_accent`, `put_yo`, `put_stress_homo`, and `put_yo_homo` enabled automatically; manual `+` stress marks supported on rare terms such as `проп+озал`). Fallback lightweight ONNX engine: `engine = "piper"` (`ru_RU-dmitri-medium`, `ru_RU-irina-medium`, `ru_RU-denis-medium`).
+Silero TTS v5 is the default local CPU Russian engine (`put_accent`, `put_yo`, `put_stress_homo`, and `put_yo_homo` enabled automatically; manual `+` stress marks supported on rare terms). Future GPU-based TTS engines will introduce additional Russian actors as an optional upgrade. Lightweight fallback: `engine = "piper"`.
 
-| # | Voice ID | Gender | Default Speed | Default Role | Character Fit |
-| :---: | :--- | :--- | :---: | :--- | :--- |
-| 1 | `aidar` | Male | `1.00` | **Ведущий / Host** *(default #1)* | Confident, clear male host; drives pacing and slide transitions. |
-| 2 | `xenia` | Female | `1.00` | **Архитектор / Architect** *(default #2)* | Crisp, natural female voice; explains structure, flows, and invariants. |
-| 3 | `eugene` | Male | `1.00` | **Скептик / Skeptic** *(default #3)* | Deeper, grounded male voice; challenges assumptions and failure modes. |
-| 4 | `kseniya` | Female | `1.00` | *Alternate: Практик / Practitioner* | Warm conversational tone; great for practical examples and stories. |
-| 5 | `baya` | Female | `1.00` | *Alternate: Ревьюер / Reviewer* | Structured announcer clarity; strong for concise summaries and audits. |
+| # | Voice ID | Persona Name | Gender | Default Speed | Default Role | Character Fit |
+| :---: | :--- | :--- | :--- | :---: | :--- | :--- |
+| 1 | `xenia` | **Оксана** | Female | `1.00` | **Ведущая / Host** *(default #1)* | Crisp, natural female host; leads the narrative from the main document. |
+| 2 | `eugene` | **Евгений** | Male | `1.00` | **Эксперт / Expert** *(default #2)* | Calm, authoritative expert; adds concrete mechanics from project docs and code. |
+| 3 | `aidar` | Айдар | Male | `1.00` | *Optional #3: Скептик / Skeptic* | Energetic challenger; questions trade-offs and edge cases. |
+| 4 | `kseniya` | Ксения | Female | `1.00` | *Alternate #4: Практик / Practitioner* | Warm conversational tone for practical walkthroughs. |
+| 5 | `baya` | Бая | Female | `1.00` | *Alternate #5: Ревьюер / Reviewer* | Structured announcer clarity for concise summaries and audits. |
 
-Default 3-persona `[voices]` block (quote Cyrillic keys in TOML):
+Default 2-persona `[voices]` block (quote Cyrillic keys in TOML):
 
 ```toml
 [voices]
-"Алекс" = { voice = "aidar", speed = 1.0, role = "Ведущий" }
-"Майя" = { voice = "xenia", speed = 1.0, role = "Архитектор" }
-"Сэм" = { voice = "eugene", speed = 1.0, role = "Скептик" }
+"Оксана" = { voice = "xenia", speed = 1.0, role = "Ведущая" }
+"Евгений" = { voice = "eugene", speed = 1.0, role = "Эксперт" }
 ```
 
 ---
 
 ## Spanish (`es` — `engine = "kokoro"`, 24 kHz)
 
-Kokoro ships three native Spanish voices (`em_alex`, `ef_dora`, `em_santa`) and supports weighted style blending (`voiceA:weight+voiceB:weight`) in `engines/kokoro/runner.py` to provide five distinct Spanish personas with zero extra model downloads.
+Kokoro ships three native Spanish voices (`em_alex`, `ef_dora`, `em_santa`) and supports weighted style blending (`voiceA:weight+voiceB:weight`) in `engines/kokoro/runner.py`.
 
-| # | Voice ID | Gender & Style | Default Speed | Default Role | Character Fit |
-| :---: | :--- | :--- | :---: | :--- | :--- |
-| 1 | `em_alex` | Male (ES) | `1.08` | **Anfitrión / Host** *(default #1)* | Energetic, clear male host; introduces topics and guides flow. |
-| 2 | `ef_dora` | Female (ES) | `1.05` | **Arquitecta / Architect** *(default #2)* | Articulate, steady female voice; explains architecture and design rules. |
-| 3 | `em_santa` | Male (ES) | `1.06` | **Escéptico / Skeptic** *(default #3)* | Deeper resonant male voice; questions overhead, risk, and scaling limits. |
-| 4 | `ef_dora:0.65+af_bella:0.35` | Female (ES blend) | `1.06` | *Alternate: Práctica / Practitioner* | Brighter conversational female blend for hands-on examples. |
-| 5 | `em_alex:0.55+bm_george:0.45` | Male (ES blend) | `1.05` | *Alternate: Revisor / Reviewer* | Calmer analytical male blend for code reviews and trade-offs. |
+| # | Voice ID | Persona Name | Gender & Style | Default Speed | Default Role | Character Fit |
+| :---: | :--- | :--- | :--- | :---: | :--- | :--- |
+| 1 | `ef_dora:0.65+af_bella:0.35` | **Blanca** | Female (ES blend) | `1.06` | **Anfitriona / Host** *(default #1)* | Lively, conversational host; carries the main thread from the source document. |
+| 2 | `em_alex` | **Alex** | Male (ES) | `1.08` | **Experto / Expert** *(default #2)* | Clear, confident expert; unpacks details from project docs and source code. |
+| 3 | `em_santa` | Mateo | Male (ES) | `1.06` | *Optional #3: Escéptico / Skeptic* | Deeper resonant challenger for trade-offs and failure modes. |
+| 4 | `ef_dora` | Dora | Female (ES) | `1.05` | *Alternate #4: Revisora / Reviewer* | Steady, articulate voice for structured design reviews. |
+| 5 | `em_alex:0.55+bm_george:0.45` | Gabriel | Male (ES blend) | `1.05` | *Alternate #5: Práctico / Practitioner* | Calmer analytical tone for benchmarks and field stories. |
 
-Default 3-persona `[voices]` block (`deepdive.py init --lang es --speakers 3`):
+Default 2-persona `[voices]` block (`deepdive.py init --lang es`):
 
 ```toml
 [voices]
-Alex = { voice = "em_alex", speed = 1.08, role = "Anfitrión" }
-Maya = { voice = "ef_dora", speed = 1.05, role = "Arquitecta" }
-Sam = { voice = "em_santa", speed = 1.06, role = "Escéptico" }
+Blanca = { voice = "ef_dora:0.65+af_bella:0.35", speed = 1.06, role = "Anfitriona" }
+Alex = { voice = "em_alex", speed = 1.08, role = "Experto" }
 ```
 
 ---
 
 ## Overriding Personas & Roles in a Source Document
 
-Any source article or technical doc can declare an optional `<!-- slidecast-brief ... -->` comment block to override cast size (`2` or `3`), voice IDs, names, or roles for one or all languages. When omitted, [SLIDECAST.md](../SLIDECAST.md) uses the three default roles above (or the first two for a 2-persona deck).
+Any source article or technical doc can declare an optional `<!-- slidecast-brief ... -->` comment block to override cast size (`2` or `3`), voice IDs, names, or roles for one or all languages. When omitted, [SLIDECAST.md](../SLIDECAST.md) uses the default 2-role Host + Expert cast above.
 
 ```markdown
 <!-- slidecast-brief
 mode: narrated
-speakers: 3
-tone: candid engineering trade-off review
+speakers: 2
+tone: clear technical walkthrough
 cast:
   en:
-    - Alex (am_michael) — Host
-    - Emma (bf_emma) — Security Reviewer
-    - George (bm_george) — Systems Engineer
+    - Anna (af_heart) — Host
+    - Michael (am_michael) — Expert
   ru:
-    - Алекс (aidar) — Ведущий
-    - Ксения (kseniya) — Инженер по безопасности
-    - Евгений (eugene) — Системный архитектор
+    - Оксана (xenia) — Ведущая
+    - Евгений (eugene) — Эксперт
   es:
-    - Alex (em_alex) — Anfitrión
-    - Clara (ef_dora:0.65+af_bella:0.35) — Seguridad
-    - Mateo (em_alex:0.55+bm_george:0.45) — Arquitecto
+    - Blanca (ef_dora:0.65+af_bella:0.35) — Anfitriona
+    - Alex (em_alex) — Experto
 transitions:
   - problem.md#1: why ad-hoc prompts fail
   - lifecycle.md#2: trivial path vs risk override

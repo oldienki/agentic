@@ -14,9 +14,8 @@ segment_pause_ms = 500
 normalize_loudness = true
 
 [voices]
-Alex = { voice = "am_michael", speed = 1.18, role = "Host" }
-Maya = { voice = "af_heart", speed = 1.12, role = "Architect" }
-Sam = { voice = "am_adam", speed = 1.14, role = "Skeptic" }
+Anna = { voice = "af_heart", speed = 1.12, role = "Host" }
+Michael = { voice = "am_michael", speed = 1.18, role = "Expert" }
 
 [pronunciation]
 "AI" = "A-I"

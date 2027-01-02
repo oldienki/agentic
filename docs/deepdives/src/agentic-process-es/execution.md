@@ -2,24 +2,24 @@
 
 <!-- slide: execution.md#1 -->
 
-**Alex:** Entremos en la implementación. ¿Qué impide que un agente dé vueltas durante una hora?
+**Blanca:** Una vez que el proposal validado entra en implementación, ¿qué mantiene disciplinado al agente tarea tras tarea?
 
-**Maya:** Cada rama permite solo un plan local activo fuera de Git. Cada tarea exige cobertura Triad — caso feliz, bordes y casos negativos — verificada por puertas escalonadas desde pruebas rápidas hasta la compilación completa.
+**Alex:** Primero, cada rama de Git permite como máximo un plan local activo fuera del historial, de modo que una sesión nueva retoma justo donde quedó sin ensuciar commits. Segundo, cada tarea ejecutable exige cobertura Triad — caso feliz, bordes y casos negativos — verificada en puertas escalonadas hasta la compilación completa.
 
-**Sam:** ¿Y si un arreglo vuelve a fallar dos veces seguidas?
+**Blanca:** ¿Y si un arreglo falla dos veces seguidas?
 
-**Maya:** Salta el circuit breaker: la tarea pasa a bloqueada y el control vuelve al desarrollador. Además, los fallos del entorno se clasifican aparte para no consumir el presupuesto de dos reintentos.
+**Alex:** Salta el circuit breaker: detiene la ejecución, marca la tarea como bloqueada y devuelve el control al desarrollador. Además, los fallos de entorno se clasifican aparte para no gastar los dos reintentos de implementación.
 
 <!-- slide: execution.md#2 -->
 
-**Alex:** Antes mencionaron la ceguera de la autorrevisión. ¿Cómo la resuelve la fase cinco?
+**Blanca:** Antes mencionaste la ceguera de la autorrevisión. ¿Cómo la resuelve la fase cinco?
 
-**Maya:** En lugar de una revisión genérica, el cambio pasa por roles especialistas — seguridad, concurrencia, arquitectura y seguridad de procesos — incluso con subagentes en paralelo y contexto limpio. En pruebas reales detectó huecos sutiles de saneamiento antes de archivar.
+**Alex:** En lugar de pedir a un solo paso que apruebe su propio parche, la revisión se divide en roles especialistas — seguridad, concurrencia, arquitectura de sistemas y seguridad de procesos — incluso con subagentes en paralelo y contexto limpio. En ejecuciones reales detectó huecos sutiles de saneamiento antes de archivar.
 
 <!-- slide: tradeoffs.md#1 -->
 
-**Sam:** En resumen honesto, ¿cuál es el compromiso real?
+**Blanca:** Para cerrar, Alex: ¿cuál es el compromiso honesto de adoptar este flujo?
 
-**Maya:** Pagas un pequeño coste inicial por validar especificaciones y mantener los proposals temporales fuera de la documentación permanente para evitar enlaces rotos. A cambio, las sesiones se retoman sin fricción y la misma disciplina escala a artículos, slidecasts multilingües, audio local y análisis de binarios.
+**Alex:** Inviertes unos minutos al inicio validando especificaciones y evitando enlaces a proposals temporales desde la documentación permanente, Blanca. A cambio, nunca hay enlaces rotos, las sesiones se retoman sin fricción y la misma disciplina escala a artículos, slidecasts multilingües, audio local y análisis de binarios.
 
-**Alex:** Claro, práctico y repetible. ¡Gracias Maya y Sam, y gracias por escuchar!
+**Blanca:** Claro, práctico y repetible. ¡Gracias Alex, y gracias a todos por escuchar!

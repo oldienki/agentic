@@ -14,7 +14,10 @@ Slidecasts share the source directory (`docs/presentations/src/<slug>/`), manife
   * Master deck: `<slug>` (`lang = "en"`, unless the user or `docs/NOTES.md` sets another master language).
   * Localized decks: `<slug>-ru` (`lang = "ru"`, `master = "<slug>"`) and `<slug>-es` (`lang = "es"`, `master = "<slug>"`).
 * **Dual themes always:** Every deck declares both `light = "clean-light"` and `dark = "technical-dark"` under `[themes]` so the embedded player switches cleanly with the host blog's light/dark mode.
-* **Optional DeepDive Narration (2–3 Personas):** Any slidecast can stay **silent** (`mode = "deck"`) or add conversational **DeepDive narration** (`mode = "deepdive"`) voiced by **2 or 3 distinct personas** with explicit roles (for example `Host`, `Architect`, `Skeptic`). When audio is present, both the standalone single-page HTML player (`<slug>.preview.html`) and blog player automatically expose `▶ Play · MM:SS`, timeline scrubbing, speed, `CC` subtitles with per-speaker colors/roles, slide-to-audio seek sync, and a collapsible interactive transcript. Mixed-language mode is supported (some languages narrated while others stay silent).
+* **Optional DeepDive Narration (Default: 2-Role Host + Expert, Optional 3rd Persona):** Any slidecast can stay **silent** (`mode = "deck"`) or add conversational **DeepDive narration** (`mode = "deepdive"`). By default, narration uses **2 distinct roles** defined in [docs/VOICES.md](docs/VOICES.md):
+  * **Host** (`Anna` / `Оксана` / `Blanca`) — introduces herself by name and narrates the core story and flow from the **general meaning of the source document**.
+  * **Expert** (`Michael` / `Евгений` / `Alex`) — addresses the Host by name and draws from **all available project documentation and live source code** to clarify mechanics, invariants, concrete commands, and trade-offs.
+  * A 3rd persona (such as `Skeptic`) is supported via `--speakers 3` or explicit document directives. When audio is present, both the standalone single-page HTML player (`<slug>.preview.html`) and blog player automatically expose `▶ Play · MM:SS`, timeline scrubbing, speed, `CC` subtitles with per-speaker colors/roles, slide-to-audio seek sync, and a collapsible interactive transcript. Mixed-language mode is supported.
 * **Deliverables:** One portable multi-language `slidecast-pack` v1 bundle (`output/slidecasts/<slug>.slidecast.json`, gitignored), optional sidecar `<slug>.<lang>.m4a` audio tracks, and a single-page standalone HTML player (`output/slidecasts/<slug>.preview.html`; pass `--embed-audio` to inline audio as base64 data URIs for single-file sharing). Sources live under `docs/presentations/src/<slug>{,-ru,-es}/` (slides) and `docs/deepdives/src/<slug>{,-ru,-es}/` (optional narration scripts) and are committed to Git.
 * **Downstream pipeline:** A finished slidecast can be imported directly into a static blog (for example via a project's `./upload-slidecast` script in `docs/NOTES.md`) or rendered into standalone `mp3`/`mp4` via [DEEPDIVE.md](DEEPDIVE.md).
 
@@ -38,9 +41,9 @@ docker image inspect ghcr.io/oldienki/presentation-typst:latest >/dev/null 2>&1 
 Before writing any slides, ground every claim in the source article, `docs/`, and live code (never link to `docs/proposals/` or `docs/proposals/done/`; follow [STYLE.md](STYLE.md)), then propose a compact storyboard to the user:
 
 1. **Scope & audience:** Confirm the topic, target languages (default `en`, `ru`, `es`), master language (default `en`), whether narration is requested (`silent` vs `narrated` on all or selected languages), and whether raster images are needed (`engine = "typst"` by default; `engine = "marp"` only for rasters).
-2. **Source directives (explicit vs implicit):** Inspect the source document for explicit author hints (topics, slide transition points, persona count `2` or `3`, speaker names/roles, tone, or pacing). Consult [docs/VOICES.md](docs/VOICES.md) for the 5 recommended voices per language (`en`, `ru`, `es`) and their 3 default roles (`Host`, `Architect`, `Skeptic`).
+2. **Source directives (explicit vs implicit):** Inspect the source document for explicit author hints (topics, slide transition points, persona count `2` or `3`, speaker names/roles, tone, or pacing). Consult [docs/VOICES.md](docs/VOICES.md) for the 5 recommended voices per language (`en`, `ru`, `es`) and the default 2-role Host + Expert cast (`Anna`/`Michael`, `Оксана`/`Евгений`, `Blanca`/`Alex`).
    * If explicit directives are present (e.g., an author brief section or `<!-- slidecast-brief ... -->` block overriding cast/voices for any language), treat them as the binding blueprint.
-   * If absent and narration is requested, propose the cast size (`2` personas for guided walkthroughs; `3` personas such as `Host` + `Architect` + `Skeptic` for architectural trade-offs and debates), roles from [docs/VOICES.md](docs/VOICES.md), slide transition beats, and target runtime (typically 3–7 minutes) during storyboard review.
+   * If absent and narration is requested, default to the **2-role Host + Expert** format (Host grounded in the source document's high-level meaning; Expert grounded in full project docs + source code), propose slide transition beats and target runtime (typically 3–6 minutes), and align with the user during storyboard review.
 3. **Blog slide budget:** Target **6–10 slides** total (including cover). Blog readers skim embedded slidecasts inside an article column (~736px wide), so keep decks tighter than conference talks.
 4. **Storyboard table:** List segments, slide count, 1-line takeaway, visual layout per slide, and (when narrated) speaker focus and transition points. Wait for user alignment before authoring.
 
@@ -112,13 +115,13 @@ python3 agentic/tools/presentation/presentation.py build <slug>-es
 If narration is enabled for all or selected languages, scaffold and synthesize `docs/deepdives/src/<slug>{,-ru,-es}/` linked to the built presentation slidecasts (`presentation = "<slug>"`, `formats = ["slidecast"]`):
 
 ```bash
-# Scaffold 2 or 3 personas (en/es use kokoro; ru defaults to silero v5; see docs/VOICES.md)
+# Scaffold default 2-role Host + Expert cast (en/es use kokoro; ru uses silero v5; add --speakers 3 if needed)
 python3 agentic/tools/deepdive/deepdive.py init <slug> \
-  --lang en --formats slidecast --speakers 3 --presentation <slug>
+  --lang en --formats slidecast --presentation <slug>
 python3 agentic/tools/deepdive/deepdive.py init <slug>-ru \
-  --lang ru --formats slidecast --speakers 3 --presentation <slug>-ru
+  --lang ru --formats slidecast --presentation <slug>-ru
 python3 agentic/tools/deepdive/deepdive.py init <slug>-es \
-  --lang es --formats slidecast --speakers 3 --presentation <slug>-es
+  --lang es --formats slidecast --presentation <slug>-es
 ```
 
 * Set optional `role = "..."` on each `[voices.<Speaker>]` entry (changing `role` does not invalidate cached TTS audio).

@@ -580,10 +580,10 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
         from unittest import mock
 
         # Happy: init --speakers 3 across en/ru/es + --presentation
-        for slug, lang, expected_engine, expected_voice in (
-            ("trio-en", "en", "kokoro", "am_adam"),
-            ("trio-ru", "ru", "silero", "eugene"),
-            ("trio-es", "es", "kokoro", "em_santa"),
+        for slug, lang, expected_engine, expected_names, expected_third_voice in (
+            ("trio-en", "en", "kokoro", ["Anna", "Michael", "Sam"], "am_adam"),
+            ("trio-ru", "ru", "silero", ["Оксана", "Евгений", "Айдар"], "aidar"),
+            ("trio-es", "es", "kokoro", ["Blanca", "Alex", "Mateo"], "em_santa"),
         ):
             rc = cli.main(
                 [
@@ -605,12 +605,12 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
             mf_path = self.repo / "docs" / "deepdives" / "src" / slug / "DeepDive.toml"
             cfg = common.parse_manifest(mf_path)
             self.assertEqual(cfg.engine, expected_engine)
-            self.assertEqual(list(cfg.voices.keys()), ["Alex", "Maya", "Sam"])
-            self.assertEqual(cfg.voices["Sam"].voice, expected_voice)
-            self.assertEqual(cfg.voices["Sam"].role, "Skeptic")
+            self.assertEqual(list(cfg.voices.keys()), expected_names)
+            third = expected_names[2]
+            self.assertEqual(cfg.voices[third].voice, expected_third_voice)
             self.assertEqual(cfg.presentation, "arch")
             intro_txt = (mf_path.parent / "intro.md").read_text(encoding="utf-8")
-            self.assertIn("**Sam:**", intro_txt)
+            self.assertIn(f"**{third}:**", intro_txt)
 
         # Explicit --engine piper for RU still scaffolds Piper 3rd voice
         rc_piper = cli.main(
@@ -631,7 +631,7 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
         cfg_piper = common.parse_manifest(
             self.repo / "docs" / "deepdives" / "src" / "trio-ru-piper" / "DeepDive.toml"
         )
-        self.assertEqual(cfg_piper.voices["Sam"].voice, "ru_RU-denis-medium")
+        self.assertEqual(cfg_piper.voices["Денис"].voice, "ru_RU-denis-medium")
 
         # Edge: changing VoiceSpec.role does not alter TTS turn_cache_key
         v_a = common.VoiceSpec(speaker="Sam", voice="am_adam", speed=1.1, lang="en", role="Skeptic")
@@ -666,15 +666,15 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
         self.assertEqual(
             sc_data["speakers"],
             [
-                {"name": "Alex", "role": "Host"},
-                {"name": "Maya", "role": "Architect"},
+                {"name": "Anna", "role": "Host"},
+                {"name": "Michael", "role": "Expert"},
                 {"name": "Sam", "role": "Skeptic"},
             ],
         )
 
         # Negative: declared speaker with 0 spoken turns emits warning; non-string role rejected
         (self.repo / "docs" / "deepdives" / "src" / "trio-en" / "intro.md").write_text(
-            "<!-- slide: title -->\n**Alex:** Hello.\n**Maya:** Hi.\n",
+            "<!-- slide: title -->\n**Anna:** Hello.\n**Michael:** Hi.\n",
             encoding="utf-8",
         )
         items, perrs = common.load_script(trio_cfg)

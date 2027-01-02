@@ -2,18 +2,14 @@
 
 <!-- slide: title -->
 
-**Alex:** Welcome everyone! Today we are unpacking the agentic development process — a practical way to turn fast, messy AI coding sessions into predictable engineering.
+**Anna:** Hi, I'm Anna! Today we are walking through the agentic development process — a structured way to turn fast AI coding sessions into predictable engineering. Joining me is Michael, who knows the framework's docs and source code inside out.
 
-**Maya:** Glad to be here. The goal is simple: keep the speed of coding agents while eliminating the surprise regressions and context amnesia.
-
-**Sam:** Hold on — every workflow sounds neat on a cover slide. I am here to ask where this actually saves time instead of adding paperwork.
+**Michael:** Thanks, Anna! Glad to be here — I will unpack what actually happens under the hood so every rule feels concrete rather than abstract.
 
 <!-- slide: problem.md#1 -->
 
-**Alex:** Fair challenge! Let's look at why unstructured AI sessions break down in the first place.
+**Anna:** Let's start with the core problem from our guide. Why do ad-hoc AI coding sessions fall apart so predictably?
 
-**Maya:** We keep seeing the same five failure modes. Agents jump into edits before scope agrees, forget earlier decisions after context resets, and get stuck in speculative fix loops that sometimes weaken tests just to turn a build green.
+**Michael:** Five failure modes repeat across almost every team: jumping into file edits before scope is agreed, losing decisions across context resets, thrashing in speculative fix loops that weaken tests, missing boundary bugs during single-pass self-reviews, and letting architecture docs drift from live code.
 
-**Sam:** And single-pass self-reviews are the worst offender. Asking the same model that just wrote a patch to bless its own diff almost always misses boundary bugs.
-
-**Maya:** Exactly. That is why the framework rests on three pillars: progressive commitment, disk-backed state that survives context resets, and hard automated guardrails.
+**Anna:** And the framework counters all five with three core pillars — progressive commitment, disk-backed state, and automated guardrails. Let's see how those stages actually play out.

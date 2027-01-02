@@ -2,28 +2,24 @@
 
 <!-- slide: lifecycle.md#1 -->
 
-**Alex:** Walk us through the four stages. How does an idea actually become merged code?
+**Anna:** The guide lays out a four-stage lifecycle: sketch, proposal, validation, and implementation, ending with a docs sync. Michael, what makes the validation stage so different from just reading a spec?
 
-**Maya:** Stage one is a cheap design sketch to explore direction and slice a roadmap — never executed directly. Stage two locks down one concrete slice in a self-contained proposal. Stage three is validation: auditing every cited file and invariant against live code, then stamping a SHA256 fingerprint.
+**Michael:** Great question, Anna. Validation checks every cited file, function name, and invariant against the live repository, then runs our document linter to compute a SHA256 fingerprint of the proposal body. If another commit edits any referenced source file before planning starts, the linter flags the validation as stale automatically.
 
-**Sam:** Why bother with a SHA256 stamp if we already reviewed the spec?
-
-**Maya:** Because another commit often lands while a spec sits open. The linter detects drift automatically and forces a quick re-check before a single line of code is written. Stage four executes atomically and finishes by syncing architecture docs.
+**Anna:** So no agent starts coding against an outdated specification.
 
 <!-- slide: lifecycle.md#2 -->
 
-**Sam:** Alright, that makes sense for a new subsystem. But what if I just need to fix a five-line typo or a tiny off-by-one bug?
+**Anna:** Now, a reader might worry this feels heavy for a tiny bug fix. The guide highlights right-sized rigor — how does it decide how much process a change deserves?
 
-**Alex:** That is where right-sized rigor comes in.
+**Michael:** It splits work into three tiers: Trivial, Minor, and Standard. Typos, doc edits, or a localized fix up to ten lines take the Trivial Path — confirm with the user, add a regression test, run the fast gate, and commit.
 
-**Maya:** Typos, doc edits, and localized fixes up to ten lines take the Trivial Path: confirm with the user, add a regression test, run the fast gate, and commit. No proposal or plan needed.
+**Anna:** And when does the safety net override that?
 
-**Sam:** Unless that five-line fix touches authentication or a shared lock?
-
-**Maya:** Spot on. Risk Override automatically promotes any change touching security, public APIs, schemas, concurrency, or infrastructure to a full Standard plan.
+**Michael:** Whenever a change touches a high-risk category — authentication, public APIs, schemas, concurrency, or infrastructure. Risk Override automatically promotes even a five-line edit to a full Standard plan with stricter verification.
 
 <!-- slide: setup.md#1 -->
 
-**Alex:** How painful is it to wire this into an existing repository?
+**Anna:** What does onboarding look like for an existing repository?
 
-**Maya:** One idempotent bootstrap command links the master router, registers all client skills, and creates a starter project notes file. You never fork generic rules inside the framework folder — repository quirks and build commands stay cleanly isolated in project notes.
+**Michael:** One idempotent bootstrap command links the master router, registers every skill for local AI clients, creates the gitignored project folder for local plans, and scaffolds a project notes file. You never fork generic rules inside the framework — repo-specific build and test commands live cleanly in project notes.

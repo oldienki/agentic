@@ -2,24 +2,24 @@
 
 <!-- slide: execution.md#1 -->
 
-**Alex:** Let's zoom into implementation itself. What keeps an agent from spinning its wheels for an hour?
+**Anna:** Once a validated proposal enters implementation, what keeps an agent disciplined task by task?
 
-**Maya:** Each branch allows at most one active local plan stored outside Git history. Every executable task requires Testing Triad coverage — happy path, edge cases, and negative cases — verified through tiered gates from fast package checks up to the full build.
+**Michael:** First, each Git branch allows at most one active local plan, stored outside Git history so resumed sessions pick up right where work paused without polluting commits. Second, every executable task requires Testing Triad coverage — happy path, edge cases, and negative cases — checked through tiered gates from fast package tests up to the full build.
 
-**Sam:** And what if a fix still fails twice in a row?
+**Anna:** And if a fix still fails twice?
 
-**Maya:** The circuit breaker stops immediately, marks the task blocked, and hands control back to the developer. Even better, baseline and environment failures are classified separately so a flaky host tool never eats the implementation retry budget.
+**Michael:** The circuit breaker halts execution, marks the task blocked, and returns control to the user. Baseline or host environment issues are classified separately so a flaky tool never burns the two-retry implementation budget.
 
 <!-- slide: execution.md#2 -->
 
-**Alex:** You mentioned self-review blindness earlier. How does phase five fix that?
+**Anna:** Earlier you mentioned self-review blindness. How does Phase Five catch what a single pass misses?
 
-**Maya:** Instead of one vague review pass, the diff goes through specialized roles — security, concurrency, systems architecture, and process safety — optionally in parallel subagents with clean context. In our real dogfood runs, that caught subtle sanitizer and path-validation gaps before archival.
+**Michael:** Instead of asking one pass to approve its own diff, the review splits into specialist roles — security, concurrency, systems architecture, and process safety — optionally running parallel subagents with clean context. In our real runs, that caught subtle sanitizer and path-validation edge cases before archival, while the linter enforces zero broken proposal links.
 
 <!-- slide: tradeoffs.md#1 -->
 
-**Sam:** Stepping back, what is the honest trade-off here?
+**Anna:** To wrap up, Michael — what is the honest trade-off of adopting this process?
 
-**Maya:** You pay a small upfront cost to validate specs and keep temporary proposals out of permanent docs so links never rot. In return, resumed sessions pick up seamlessly, and the same skill discipline scales beyond coding to articles, multilingual slidecasts, local audio deep dives, and binary analysis.
+**Michael:** You invest a few minutes up front to validate specs and keep permanent docs free of links to temporary proposals, Anna. In return, links never rot, resumed sessions stay aligned, and the same skill structure scales beyond coding to articles, multilingual slidecasts, local audio deep dives, and binary analysis.
 
-**Alex:** Crisp, grounded, and repeatable. Thanks Maya and Sam — and thanks for listening!
+**Anna:** Clear, grounded, and repeatable. Thanks Michael — and thanks everyone for listening!

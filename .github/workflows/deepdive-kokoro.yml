@@ -5,6 +5,7 @@ on:
     branches: [main, master]
     paths:
       - "tools/deepdive/common.py"
+      - "tools/deepdive/pronunciation.toml"
       - "tools/deepdive/engines/kokoro/**"
       - ".github/workflows/deepdive-kokoro.yml"
   workflow_dispatch:

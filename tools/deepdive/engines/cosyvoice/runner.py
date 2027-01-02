@@ -373,7 +373,7 @@ def _prewarm_batch_cache(
     only_segment: str | None,
 ) -> None:
     """Synthesize all uncached turns in batched audiocpp_cli sessions before sequential assembly."""
-    cfg = common.parse_manifest(manifest_path)
+    cfg = common.parse_manifest(manifest_path, repo_root=repo_root)
     items, parse_errors = common.load_script(cfg, only_segment=only_segment)
     if parse_errors:
         return

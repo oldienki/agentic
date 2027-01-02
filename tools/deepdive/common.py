@@ -128,7 +128,64 @@ def is_within_roots(path: Path, roots: list[Path]) -> bool:
     return False
 
 
-def parse_manifest(manifest_path: Path) -> DeepDiveConfig:
+DEFAULT_PRONUNCIATION_FILE = Path(__file__).resolve().parent / "pronunciation.toml"
+PROJECT_PRONUNCIATION_REL = Path("docs/deepdives/pronunciation.toml")
+
+
+def _extract_pronunciation_layer(
+    toml_path: Path,
+    *,
+    lang: str,
+    engine: str,
+) -> dict[str, str]:
+    """Read [all], [<lang>], and [<lang>.<engine>] pronunciation mappings from a TOML file."""
+    if not toml_path.is_file():
+        return {}
+    raw = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        return {}
+    merged: dict[str, str] = {}
+
+    def _apply_table(table: Any) -> None:
+        if not isinstance(table, dict):
+            return
+        for k, v in table.items():
+            if isinstance(v, str):
+                merged[str(k)] = v
+
+    _apply_table(raw.get("all"))
+    lang_tbl = raw.get(lang.lower())
+    if isinstance(lang_tbl, dict):
+        _apply_table(lang_tbl)
+        _apply_table(lang_tbl.get(engine.lower()))
+    return merged
+
+
+def load_pronunciation_dict(
+    *,
+    lang: str,
+    engine: str,
+    repo_root: Path | None = None,
+    episode_pron: dict[str, str] | None = None,
+    framework_path: Path = DEFAULT_PRONUNCIATION_FILE,
+) -> dict[str, str]:
+    """Merge 3-level pronunciation dictionaries: framework -> project -> episode.
+
+    Setting an entry to "" in a higher-priority layer disables an inherited rule.
+    """
+    merged: dict[str, str] = {}
+    merged.update(_extract_pronunciation_layer(framework_path, lang=lang, engine=engine))
+    if repo_root is not None:
+        proj_path = (repo_root / PROJECT_PRONUNCIATION_REL).resolve()
+        if is_within_roots(proj_path, [repo_root]) and proj_path.is_file():
+            merged.update(_extract_pronunciation_layer(proj_path, lang=lang, engine=engine))
+    if episode_pron:
+        for k, v in episode_pron.items():
+            merged[str(k)] = str(v)
+    return {k: v for k, v in merged.items() if k and v}
+
+
+def parse_manifest(manifest_path: Path, *, repo_root: Path | None = None) -> DeepDiveConfig:
     if not manifest_path.is_file():
         raise ValueError(f"Manifest not found: {manifest_path}")
     raw = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
@@ -206,7 +263,14 @@ def parse_manifest(manifest_path: Path) -> DeepDiveConfig:
     raw_pron = raw.get("pronunciation") or {}
     if not isinstance(raw_pron, dict):
         raise ValueError("[pronunciation] must be a table")
-    pronunciation = {str(k): str(v) for k, v in raw_pron.items()}
+    episode_pron = {str(k): str(v) for k, v in raw_pron.items()}
+    engine_name = str(dd.get("engine") or "kokoro").lower()
+    pronunciation = load_pronunciation_dict(
+        lang=lang_default,
+        engine=engine_name,
+        repo_root=repo_root,
+        episode_pron=episode_pron,
+    )
 
     raw_lint = raw.get("lint") or {}
     lint_cfg = LintConfig(
@@ -226,7 +290,7 @@ def parse_manifest(manifest_path: Path) -> DeepDiveConfig:
         author=str(dd.get("author") or ""),
         date=str(dd.get("date") or ""),
         lang=lang_default,
-        engine=str(dd.get("engine") or "kokoro").lower(),
+        engine=engine_name,
         formats=formats,
         output_dir_rel=str(dd.get("output_dir") or "output/deepdives"),
         presentation=str(dd.get("presentation") or "").strip(),
@@ -272,18 +336,41 @@ def strip_markdown_syntax(raw_text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def _is_all_caps_acronym(term: str) -> bool:
+    letters = [ch for ch in term if ch.isalpha()]
+    return bool(letters) and all(ch.isupper() for ch in letters)
+
+
 def prepare_speech_text(raw_text: str, pronunciation: dict[str, str]) -> str:
-    """Clean Markdown syntax and apply pronunciation glossary for natural TTS speech."""
+    """Clean Markdown syntax and apply pronunciation glossary for natural TTS speech.
+
+    Supports:
+    - Exact word/phrase rules: "SHA256" -> "shah two fifty six"
+    - Stem wildcard rules: "слайдкэст*" -> "слайдкаст*" (preserves inflected suffix)
+    - Case-sensitive matching for ALL-CAPS acronyms (AI, API, PR); case-insensitive otherwise.
+    """
     text = strip_markdown_syntax(raw_text)
 
-    for term in sorted(pronunciation, key=len, reverse=True):
+    for term in sorted(pronunciation, key=lambda k: (len(k.rstrip("*")), not k.endswith("*")), reverse=True):
         replacement = pronunciation[term]
-        if not term:
+        if not term or not replacement:
             continue
-        pattern = re.compile(
-            r"(?<![A-Za-zА-Яа-яЁё0-9_])" + re.escape(term) + r"(?![A-Za-zА-Яа-яЁё0-9_])"
-        )
-        text = pattern.sub(lambda _m, r=replacement: r, text)
+        is_stem = term.endswith("*") and len(term) > 1
+        base_term = term[:-1] if is_stem else term
+        flags = 0 if _is_all_caps_acronym(base_term) else re.IGNORECASE
+        if is_stem:
+            base_repl = replacement[:-1] if replacement.endswith("*") else replacement
+            pattern = re.compile(
+                r"(?<![A-Za-zА-Яа-яЁё0-9_])" + re.escape(base_term) + r"([A-Za-zА-Яа-яЁё0-9_]*)",
+                flags,
+            )
+            text = pattern.sub(lambda m, r=base_repl: r + m.group(1), text)
+        else:
+            pattern = re.compile(
+                r"(?<![A-Za-zА-Яа-яЁё0-9_])" + re.escape(base_term) + r"(?![A-Za-zА-Яа-яЁё0-9_])",
+                flags,
+            )
+            text = pattern.sub(lambda _m, r=replacement: r, text)
 
     text = re.sub(r"\s*[—–]\s*", ", ", text)
     text = re.sub(r"\s+--\s+", ", ", text)
@@ -1488,7 +1575,7 @@ def run_engine_pipeline(
     force: bool = False,
     strict: bool = False,
 ) -> int:
-    cfg = parse_manifest(manifest_path)
+    cfg = parse_manifest(manifest_path, repo_root=repo_root)
     items, parse_errors = load_script(cfg, only_segment=only_segment)
     errors, warnings, stats = lint_script(
         cfg,

@@ -65,6 +65,7 @@ WORKDIR /opt/deepdive
 
 COPY --from=builder /opt/audiocpp /opt/audiocpp
 COPY common.py /opt/deepdive/common.py
+COPY pronunciation.toml /opt/deepdive/pronunciation.toml
 COPY engines/cosyvoice/runner.py /opt/deepdive/runner.py
 COPY engines/cosyvoice/voices /opt/deepdive/voices
 

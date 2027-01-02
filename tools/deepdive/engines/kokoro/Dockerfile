@@ -32,6 +32,7 @@ RUN mkdir -p /opt/deepdive/models \
         "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin"
 
 COPY common.py /opt/deepdive/common.py
+COPY pronunciation.toml /opt/deepdive/pronunciation.toml
 COPY engines/kokoro/runner.py /opt/deepdive/runner.py
 RUN chmod +x /opt/deepdive/runner.py
 

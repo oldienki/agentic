@@ -99,6 +99,16 @@ title = "Real Failure Walkthrough"
 | `kokoro` | English (US/UK), ES, FR, IT, PT, JA, ZH | US: `am_michael`, `af_heart`, `am_adam`; UK: `bf_emma`, `bm_george`; ES: `em_alex`, `ef_dora`, `em_santa`, plus weighted blends (`ef_dora:0.65+af_bella:0.35`, `em_alex:0.55+bm_george:0.45`) | Natural conversational prosody on CPU (82M ONNX). See [docs/VOICES.md](docs/VOICES.md) for top 5 voices & default roles. |
 | `cosyvoice` | Russian (default for `--lang ru`), EN, ES, ZH, JA, KO, DE, FR, IT | RU (24 kHz): `ru_sofia` (**Оксана**), `ru_filip` (**Евгений**), `ru_ludvig`, `ru_tanja`, `ru_lidiya`, or custom `ref:<path>[|<transcript>]` | Fun-CosyVoice3-0.5B `Q8_0` (Apache 2.0) on native C++/GGML `audio.cpp` with per-ISA AVX2/AVX-512 dispatch and direct HiFT vocoder kernels. Single ~2.1 GiB GGUF cached on host in `~/.cache/deepdive/models/audio-cpp/`. Auto-uses 2 CPU workers on >=16-core hosts (`COSYVOICE_WORKERS`). |
 
+### Shared Pronunciation Dictionary
+
+Pronunciation rules apply **only to TTS speech text** (subtitles and transcripts preserve original spelling) and merge across three layers (later layers override earlier ones; setting `""` disables an inherited rule):
+
+1. **Framework defaults:** [tools/deepdive/pronunciation.toml](tools/deepdive/pronunciation.toml) (`[all]`, `[en]`, `[ru]`, `[es]`, optional `[<lang>.<engine>]`).
+2. **Project dictionary (optional):** `docs/deepdives/pronunciation.toml` in the consumer repository for project-specific product names, acronyms, and loanwords.
+3. **Episode overrides:** `[pronunciation]` inside `DeepDive.toml`.
+
+Rules support exact terms (`"SHA256" = "shah two fifty six"`), trailing stem wildcards (`"слайдкэст*" = "слайдкаст*"`, preserving inflected endings), case-sensitive ALL-CAPS acronyms (`AI`, `API`, `PR`), and case-insensitive regular words. For CosyVoice 3 Russian (`ru`), combining acute accents (`U+0301`) are not trained tokens; map English loanword calques with wrong stress to their native English spelling (for example `"пропозал" = "proposal"`).
+
 ---
 
 ## Dialogue Segment Syntax

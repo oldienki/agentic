@@ -1,0 +1,103 @@
+# Shared DeepDive TTS pronunciation dictionary (Layer 1: framework defaults).
+#
+# Merge order (later layers override earlier ones; set "" to disable an inherited rule):
+#   1. tools/deepdive/pronunciation.toml       (framework defaults, this file)
+#   2. docs/deepdives/pronunciation.toml       (optional project-level overrides)
+#   3. docs/deepdives/src/<slug>/DeepDive.toml ([pronunciation] episode overrides)
+#
+# Rule syntax:
+#   - Exact word/phrase:   "SHA256" = "shah two fifty six"
+#   - Stem wildcard (*):   "слайдкэст*" = "слайдкаст*"  (preserves inflected suffix)
+#   - Case sensitivity:    ALL-CAPS acronyms (AI, API, PR, CI) match case-sensitively;
+#                          mixed/lowercase entries match case-insensitively.
+#   - Note for CosyVoice 3 (RU): combining acute accents (U+0301) are not trained tokens.
+#     Use native English spelling for English loanwords whose Russian calques get wrong
+#     stress (e.g. "пропозал" -> "proposal"), or phonetic Cyrillic for acronyms.
+
+[all]
+
+[en]
+"AI" = "A-I"
+"API" = "A-P-I"
+"ASR" = "A-S-R"
+"CD" = "C-D"
+"CI" = "C-I"
+"CLI" = "C-L-I"
+"CPU" = "C-P-U"
+"GGUF" = "G-G-U-F"
+"GPU" = "G-P-U"
+"JSON" = "jason"
+"LLM" = "L-L-M"
+"MCP" = "M-C-P"
+"ONNX" = "on-ix"
+"PR" = "P-R"
+"RTF" = "R-T-F"
+"SHA256" = "shah two fifty six"
+"SQL" = "sequel"
+"SVG" = "S-V-G"
+"TOML" = "tommel"
+"TTS" = "T-T-S"
+"URL" = "U-R-L"
+"VRAM" = "V-RAM"
+"YAML" = "yammel"
+
+[es]
+"API" = "A-P-I"
+"CLI" = "C-L-I"
+"CPU" = "C-P-U"
+"GPU" = "G-P-U"
+"IA" = "I-A"
+"JSON" = "yeison"
+"LLM" = "L-L-M"
+"MCP" = "M-C-P"
+"ONNX" = "onics"
+"PR" = "P-R"
+"SHA256" = "sha doscientos cincuenta y seis"
+"SVG" = "S-V-G"
+"TOML" = "tomel"
+"TTS" = "T-T-S"
+"Triad" = "tríada"
+"URL" = "U-R-L"
+"YAML" = "yamel"
+
+[ru]
+"AI" = "эй ай"
+"API" = "эй пи ай"
+"ASR" = "эй эс ар"
+"CD" = "си ди"
+"CI" = "си ай"
+"CLI" = "си эл ай"
+"CPU" = "си пи ю"
+"Docker" = "докер"
+"GGUF" = "джи джи ю эф"
+"GPU" = "джи пи ю"
+"Ghidra" = "гидра"
+"Git" = "гит"
+"JSON" = "джейсон"
+"LLM" = "эл эл эм"
+"MCP" = "эм си пи"
+"ONNX" = "онникс"
+"PR" = "пи ар"
+"RTF" = "ар ти эф"
+"SHA256" = "ша двести пятьдесят шесть"
+"SQL" = "эс кью эл"
+"SVG" = "эс вэ гэ"
+"TOML" = "томл"
+"TTS" = "ти ти эс"
+"Triad" = "триад"
+"URL" = "ю ар эл"
+"VRAM" = "ви рам"
+"YAML" = "ямл"
+
+# Russian IT calques where CosyVoice 3 gets natural stress from English spelling
+"пропозал" = "proposal"
+"пропозала" = "proposal"
+"пропозалу" = "proposal"
+"пропозалом" = "proposal"
+"пропозале" = "proposal"
+"пропозалы" = "proposals"
+"пропозалов" = "proposals"
+"пропозалам" = "proposals"
+"пропозалами" = "proposals"
+"пропозалах" = "proposals"
+"слайдкэст*" = "слайдкаст*"

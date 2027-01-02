@@ -5,6 +5,7 @@ on:
     branches: [main, master]
     paths:
       - "tools/deepdive/common.py"
+      - "tools/deepdive/pronunciation.toml"
       - "tools/deepdive/engines/cosyvoice/**"
       - ".github/workflows/deepdive-cosyvoice.yml"
   workflow_dispatch:

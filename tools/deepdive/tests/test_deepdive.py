@@ -755,6 +755,58 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "escapes repository root"):
             cv_runner.resolve_voice_reference("ref:../../etc/passwd", repo_root=self.repo)
 
+    def test_pronunciation_three_layer_cascade_wildcards_and_case(self) -> None:
+        # Happy: framework defaults apply automatically for RU (пропозал -> proposal, слайдкэст* -> слайдкаст*)
+        merged_ru = common.load_pronunciation_dict(lang="ru", engine="cosyvoice", repo_root=self.repo)
+        self.assertEqual(merged_ru.get("пропозал"), "proposal")
+        self.assertEqual(merged_ru.get("слайдкэст*"), "слайдкаст*")
+
+        spoken = common.prepare_speech_text(
+            "Пропозал и многоязычных слайдкэстов для AI и API.",
+            merged_ru,
+        )
+        self.assertEqual(spoken, "proposal и многоязычных слайдкастов для эй ай и эй пи ай.")
+
+        # Edge: ALL-CAPS acronyms stay case-sensitive (lowercase 'pr' does not trigger 'PR' -> 'пи ар')
+        self.assertEqual(common.prepare_speech_text("pr and PR", {"PR": "P-R"}), "pr and P-R")
+
+        # Happy: project docs/deepdives/pronunciation.toml overrides framework, episode overrides project,
+        # and "" disables an inherited rule cleanly
+        proj_pron = self.repo / "docs" / "deepdives" / "pronunciation.toml"
+        proj_pron.parent.mkdir(parents=True, exist_ok=True)
+        proj_pron.write_text(
+            '[all]\n"SysNotes" = "Сис Ноутс"\n\n'
+            '[ru]\n"пропозал" = "пропоузал"\n"Git" = "гит-проект"\n\n'
+            '[ru.cosyvoice]\n"OpenWrt" = "Open W R T"\n',
+            encoding="utf-8",
+        )
+        mf = self.repo / "docs" / "deepdives" / "src" / "pron-ep" / "DeepDive.toml"
+        mf.parent.mkdir(parents=True, exist_ok=True)
+        mf.write_text(
+            '[deepdive]\ntitle = "Pron"\nlang = "ru"\nengine = "cosyvoice"\n'
+            '[voices]\n"Оксана" = { voice = "ru_sofia" }\n'
+            '[pronunciation]\n"Git" = ""\n"CustomTerm" = "кастом"\n'
+            '[[segments]]\nfile = "intro.md"\n',
+            encoding="utf-8",
+        )
+        (mf.parent / "intro.md").write_text(
+            "**Оксана:** Пропозал для SysNotes, OpenWrt, Git и CustomTerm.\n",
+            encoding="utf-8",
+        )
+        cfg = common.parse_manifest(mf, repo_root=self.repo)
+        self.assertEqual(cfg.pronunciation["пропозал"], "пропоузал")
+        self.assertEqual(cfg.pronunciation["SysNotes"], "Сис Ноутс")
+        self.assertEqual(cfg.pronunciation["OpenWrt"], "Open W R T")
+        self.assertEqual(cfg.pronunciation["CustomTerm"], "кастом")
+        self.assertNotIn("Git", cfg.pronunciation)
+
+        items, errs = common.load_script(cfg)
+        self.assertEqual(errs, [])
+        turn = next(it for it in items if it.kind == "turn")
+        # Subtitles keep original raw_text; TTS receives substituted speech_text
+        self.assertIn("Пропозал для SysNotes", turn.raw_text)
+        self.assertEqual(turn.speech_text, "пропоузал для Сис Ноутс, Open W R T, Git и кастом.")
+
 
 if __name__ == "__main__":
     unittest.main()

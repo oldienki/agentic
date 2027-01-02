@@ -247,14 +247,17 @@ class TestEdgeCases(LintTestCase):
         self.repo.write("docs/guide.md", "````markdown\n```text\ndocs/proposals/demo.md\n```\n````\n")
         self.assertEqual(self.messages(self.run_lint(["doc-links"])), [])
 
-    def test_architecture_freshness_threshold(self) -> None:
+    def test_architecture_commit_lag_is_not_warned(self) -> None:
         self.repo.write("docs/ARCHITECTURE.md", f"<!-- Generated: 2026-12-30 | Base commit: {self.base} -->\n")
         self.assertEqual(self.messages(self.run_lint(["architecture"])), [])
-        for i in range(lint.ARCH_STALE_COMMITS + 1):
+        for i in range(25):
             self.repo.write("src/app.py", f"print({i})\n")
             self.repo.commit(f"c{i}")
+        self.assertEqual(self.messages(self.run_lint(["architecture"])), [])
+
+        self.repo.write("docs/ARCHITECTURE.md", "<!-- Generated: 2026-12-30 | Base commit: deadbeef -->\n")
         warnings = " ".join(self.messages(self.run_lint(["architecture"]), "warning"))
-        self.assertIn("behind HEAD", warnings)
+        self.assertIn("not found", warnings)
 
     def test_archive_prefix_mismatch_is_warning(self) -> None:
         self.repo.write("docs/proposals/done/261201_old.md",

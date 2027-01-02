@@ -75,7 +75,6 @@ UPSTREAM_SECTIONS = (
 UPSTREAM_STATES = {"draft", "sent", "accepted", "rejected", "implemented", "superseded"}
 UPSTREAM_CLASSES = {"defect", "missing-api", "missing-feature", "ergonomics"}
 STALE_DAYS = 14
-ARCH_STALE_COMMITS = 20
 
 VALIDATION_HEADING = "Validation Record"
 FIELD_RE = re.compile(r"^\s*-\s+\*\*(?P<key>[^*]+?):\*\*\s*(?P<value>.*?)\s*$")
@@ -550,7 +549,7 @@ class Linter:
                 if name.lower() not in found:
                     self.add(path, 1, "warning", "sketches", f"missing section '{name}'")
 
-    # -- architecture freshness (REARCHITECT.md)
+    # -- architecture metadata (REARCHITECT.md)
 
     def check_architecture(self) -> None:
         path = self.root / "docs" / "ARCHITECTURE.md"
@@ -573,16 +572,6 @@ class Linter:
         rev = header_match.group("hash")
         if not self.commit_exists(rev):
             self.add(path, header_line, "warning", "architecture", f"Base commit {rev} not found in this repository")
-            return
-        count_proc = self.git("rev-list", "--count", f"{rev}..HEAD", "--", ".", ":(exclude)docs/proposals")
-        if count_proc.returncode == 0:
-            try:
-                behind = int(count_proc.stdout.strip())
-            except ValueError:
-                behind = 0
-            if behind > ARCH_STALE_COMMITS:
-                self.add(path, header_line, "warning", "architecture",
-                         f"ARCHITECTURE.md is {behind} commit(s) behind HEAD since {rev}; consider incremental update")
 
     # -- upstream feature requests (REQUEST.md)
 

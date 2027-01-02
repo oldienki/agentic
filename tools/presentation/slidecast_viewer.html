@@ -339,6 +339,9 @@
       ccEnabled: false,
       ccExplicit: false,
       notesOpen: false,
+      transcriptOpen: false,
+      pseudoFs: false,
+      speakerMeta: new Map(),
       simulatedPostLang: "auto",
       speedIndex: 1,
       playing: false,
@@ -385,7 +388,8 @@
           color: var(--foreground);
           font-family: var(--font-app);
         }
-        :host(:fullscreen) {
+        :host(:fullscreen),
+        :host([data-pseudo-fs]) {
           background: var(--background);
           width: 100vw;
           height: 100dvh;
@@ -395,7 +399,13 @@
           justify-content: center;
           align-items: center;
         }
-        :host(:fullscreen) .player {
+        :host([data-pseudo-fs]) {
+          position: fixed;
+          inset: 0;
+          z-index: 9999;
+        }
+        :host(:fullscreen) .player,
+        :host([data-pseudo-fs]) .player {
           width: min(100%, calc((100dvh - 110px) * 16 / 9));
           margin: auto;
         }
@@ -645,17 +655,94 @@
         .sub-speaker {
           display: inline-block;
           margin-right: 0.45rem;
-          padding: 0.05rem 0.45rem;
+          padding: 0.08rem 0.48rem;
           border-radius: 4px;
-          background: var(--muted);
-          color: var(--accent);
+          background: #e8f0fe;
+          color: #1d5fd6;
           font-family: var(--font-app);
           font-size: 11px;
           font-weight: 700;
         }
+        .sub-speaker-1 {
+          background: #e6f6ee;
+          color: #117a51;
+        }
+        .sub-speaker-2 {
+          background: #fff4e5;
+          color: #b45309;
+        }
+        .player[data-theme="dark"] .sub-speaker {
+          background: #17253a;
+          color: #58a6ff;
+        }
+        .player[data-theme="dark"] .sub-speaker-1 {
+          background: #13281d;
+          color: #3fb950;
+        }
+        .player[data-theme="dark"] .sub-speaker-2 {
+          background: #2e2111;
+          color: #f0a03a;
+        }
+        .sub-overlay .sub-speaker {
+          background: #17253a;
+          color: #58a6ff;
+        }
+        .sub-overlay .sub-speaker-1 {
+          background: #13281d;
+          color: #3fb950;
+        }
+        .sub-overlay .sub-speaker-2 {
+          background: #2e2111;
+          color: #f0a03a;
+        }
         .sub-empty {
           color: var(--muted-foreground);
           font-style: italic;
+        }
+        .transcript-drawer {
+          display: none;
+          border-top: 1px solid var(--border);
+          background: var(--background);
+          max-height: 220px;
+          overflow-y: auto;
+          padding: 0.35rem 0;
+          font-family: var(--font-sans);
+          font-size: 13px;
+          line-height: 1.45;
+        }
+        .transcript-drawer.visible {
+          display: block;
+        }
+        .transcript-row {
+          width: 100%;
+          display: flex;
+          align-items: baseline;
+          gap: 0.5rem;
+          text-align: left;
+          border: none;
+          border-left: 3px solid transparent;
+          background: transparent;
+          color: var(--foreground);
+          padding: 0.35rem 0.8rem;
+          cursor: pointer;
+          font: inherit;
+        }
+        .transcript-row:hover {
+          background: color-mix(in srgb, var(--muted) 45%, var(--background));
+        }
+        .transcript-row.active {
+          border-left-color: var(--accent);
+          background: color-mix(in srgb, var(--accent) 12%, var(--background));
+        }
+        .transcript-ts {
+          flex: 0 0 auto;
+          font-family: var(--font-app);
+          font-size: 11px;
+          color: var(--muted-foreground);
+        }
+        .transcript-text {
+          flex: 1 1 auto;
+          min-width: 0;
         }
         .notes-drawer {
           display: none;
@@ -696,10 +783,12 @@
           <span class="spacer"></span>
           <button type="button" class="ctrl-btn hidden" id="p-speed" aria-label="Playback speed">1x</button>
           <button type="button" class="ctrl-btn hidden" id="p-cc" aria-pressed="false" aria-label="Toggle subtitles">CC</button>
+          <button type="button" class="ctrl-btn hidden" id="p-transcript-btn" aria-pressed="false" aria-label="Toggle dialogue transcript">Transcript</button>
           <button type="button" class="ctrl-btn" id="p-notes-btn" aria-pressed="false" aria-label="Toggle speaker notes">Notes</button>
           <button type="button" class="ctrl-btn" id="p-fs" aria-label="Fullscreen">Fullscreen</button>
         </div>
         <div class="sub-drawer" id="p-sub-drawer" aria-live="polite"></div>
+        <div class="transcript-drawer" id="p-transcript-drawer" role="region" aria-label="Dialogue transcript"></div>
         <div class="notes-drawer" id="p-notes-drawer"></div>
         <audio id="p-audio" preload="metadata"></audio>
       </div>
@@ -711,6 +800,7 @@
       stage: playerShadow.getElementById("p-stage"),
       subOverlay: playerShadow.getElementById("p-sub-overlay"),
       subDrawer: playerShadow.getElementById("p-sub-drawer"),
+      transcriptDrawer: playerShadow.getElementById("p-transcript-drawer"),
       notesDrawer: playerShadow.getElementById("p-notes-drawer"),
       progressRow: playerShadow.getElementById("p-progress-row"),
       progress: playerShadow.getElementById("p-progress"),
@@ -724,6 +814,7 @@
       chapters: playerShadow.getElementById("p-chapters"),
       btnSpeed: playerShadow.getElementById("p-speed"),
       btnCc: playerShadow.getElementById("p-cc"),
+      btnTranscript: playerShadow.getElementById("p-transcript-btn"),
       btnNotes: playerShadow.getElementById("p-notes-btn"),
       btnFs: playerShadow.getElementById("p-fs"),
       audio: playerShadow.getElementById("p-audio"),
@@ -871,11 +962,20 @@
       state.ccEnabled = postLang !== state.lang;
     }
 
-    function activeCueForTime(ms) {
-      for (const cue of state.vttCues) {
-        if (ms >= cue.startMs && ms <= cue.endMs) return cue;
+    function activeCueIndexForTime(ms) {
+      for (let i = 0; i < state.vttCues.length; i++) {
+        const cue = state.vttCues[i];
+        const isLast = i === state.vttCues.length - 1;
+        if (ms >= cue.startMs && (isLast ? ms <= cue.endMs : ms < cue.endMs)) {
+          return i;
+        }
       }
-      return null;
+      return -1;
+    }
+
+    function activeCueForTime(ms) {
+      const idx = activeCueIndexForTime(ms);
+      return idx >= 0 ? state.vttCues[idx] : null;
     }
 
     function activeCueForSlide(langData, slideId) {
@@ -889,6 +989,47 @@
       );
     }
 
+    function rebuildSpeakerMeta(langData) {
+      state.speakerMeta = new Map();
+      const declared = Array.isArray(langData?.speakers) ? langData.speakers : [];
+      declared.forEach(item => {
+        if (!item || typeof item.name !== "string" || !item.name.trim()) return;
+        const key = item.name.trim();
+        if (!state.speakerMeta.has(key)) {
+          state.speakerMeta.set(key, {
+            colorIdx: state.speakerMeta.size % 3,
+            role: typeof item.role === "string" ? item.role.trim() : "",
+          });
+        }
+      });
+      for (const cue of state.vttCues) {
+        if (cue.speaker && !state.speakerMeta.has(cue.speaker)) {
+          state.speakerMeta.set(cue.speaker, {
+            colorIdx: state.speakerMeta.size % 3,
+            role: "",
+          });
+        }
+      }
+    }
+
+    function createSpeakerBadge(speakerName) {
+      const meta = state.speakerMeta.get(speakerName) || { colorIdx: 0, role: "" };
+      const badge = document.createElement("span");
+      badge.className = `sub-speaker sub-speaker-${meta.colorIdx}`;
+      badge.textContent = meta.role ? `${speakerName} · ${meta.role}` : speakerName;
+      return badge;
+    }
+
+    function updatePlayButtonLabel() {
+      const langData = getActiveLangData();
+      if (state.playing) {
+        pEls.btnPlay.textContent = "❚❚ Pause";
+        return;
+      }
+      const durMs = langData?.audio?.duration_ms || 0;
+      pEls.btnPlay.textContent = durMs > 0 ? `▶ Play · ${formatTime(durMs)}` : "▶ Play";
+    }
+
     function renderSubtitleNodes(container, cue) {
       container.replaceChildren();
       if (!cue) {
@@ -899,13 +1040,89 @@
         return;
       }
       if (cue.speaker) {
-        const badge = document.createElement("span");
-        badge.className = "sub-speaker";
-        badge.textContent = cue.speaker;
-        container.appendChild(badge);
+        container.appendChild(createSpeakerBadge(cue.speaker));
       }
       const textNode = document.createTextNode(cue.text);
       container.appendChild(textNode);
+    }
+
+    function renderTranscriptDrawer() {
+      const langData = getActiveLangData();
+      const hasCues = Boolean(langData && langData.mode === "deepdive" && state.vttCues.length > 0);
+      pEls.btnTranscript.classList.toggle("hidden", !hasCues);
+      pEls.btnTranscript.setAttribute("aria-pressed", String(state.transcriptOpen && hasCues));
+      pEls.transcriptDrawer.replaceChildren();
+      if (!hasCues || !state.transcriptOpen) {
+        pEls.transcriptDrawer.classList.remove("visible");
+        return;
+      }
+      state.vttCues.forEach((cue, idx) => {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "transcript-row";
+        row.dataset.cueIndex = String(idx);
+        const ts = document.createElement("span");
+        ts.className = "transcript-ts";
+        ts.textContent = formatTime(cue.startMs);
+        row.appendChild(ts);
+        if (cue.speaker) {
+          row.appendChild(createSpeakerBadge(cue.speaker));
+        }
+        const txt = document.createElement("span");
+        txt.className = "transcript-text";
+        txt.textContent = cue.text;
+        row.appendChild(txt);
+        row.addEventListener("click", () => {
+          pEls.audio.currentTime = cue.startMs / 1000;
+          if (Array.isArray(langData.timeline)) {
+            const tl = langData.timeline.find(t => cue.startMs >= t.start_ms && cue.startMs < t.end_ms);
+            if (tl) {
+              const sIdx = langData.slides.findIndex(s => s.id === tl.slide_id);
+              if (sIdx >= 0) state.slideIndex = sIdx;
+            }
+          }
+          renderSlideStage();
+          if (pEls.audio.paused) {
+            pEls.audio.play().catch(() => {});
+          }
+        });
+        pEls.transcriptDrawer.appendChild(row);
+      });
+      pEls.transcriptDrawer.classList.add("visible");
+      highlightActiveTranscriptCue();
+    }
+
+    function highlightActiveTranscriptCue() {
+      if (!state.transcriptOpen || !state.vttCues.length) return;
+      const curMs = Math.round((pEls.audio.currentTime || 0) * 1000);
+      const activeIdx = activeCueIndexForTime(curMs);
+      const rows = pEls.transcriptDrawer.querySelectorAll(".transcript-row");
+      rows.forEach((row, idx) => {
+        const isActive = idx === activeIdx;
+        row.classList.toggle("active", isActive);
+        if (isActive && state.playing) {
+          row.scrollIntoView({ block: "nearest" });
+        }
+      });
+    }
+
+    function seekAudioToSlide(langData, slideId) {
+      if (!langData || langData.mode !== "deepdive" || !Array.isArray(langData.timeline)) return;
+      const tl = langData.timeline.find(t => t.slide_id === slideId);
+      if (tl && typeof tl.start_ms === "number") {
+        pEls.audio.currentTime = tl.start_ms / 1000;
+      }
+    }
+
+    function stepSlide(delta) {
+      const langData = getActiveLangData();
+      if (!langData || !langData.slides.length) return;
+      const nextIdx = Math.max(0, Math.min(langData.slides.length - 1, state.slideIndex + delta));
+      if (nextIdx === state.slideIndex) return;
+      state.slideIndex = nextIdx;
+      const targetSlide = langData.slides[state.slideIndex];
+      if (targetSlide) seekAudioToSlide(langData, targetSlide.id);
+      renderSlideStage();
     }
 
     function updateSubtitles() {
@@ -913,6 +1130,8 @@
       const hasSubtitles = Boolean(langData && langData.mode === "deepdive" && state.vttCues.length > 0);
       pEls.btnCc.classList.toggle("hidden", !hasSubtitles);
       pEls.btnCc.setAttribute("aria-pressed", String(state.ccEnabled));
+
+      highlightActiveTranscriptCue();
 
       if (!hasSubtitles || !state.ccEnabled) {
         pEls.subDrawer.classList.remove("visible");
@@ -1048,13 +1267,17 @@
       const langData = getActiveLangData();
       if (!langData) return;
 
-      const isDeepDive = langData.mode === "deepdive" && langData.audio && langData.audio.file;
-      pEls.progressRow.classList.toggle("visible", Boolean(isDeepDive));
+      const isDeepDive = Boolean(
+        langData.mode === "deepdive" && langData.audio && (langData.audio.data_uri || langData.audio.file)
+      );
+      pEls.progressRow.classList.toggle("visible", isDeepDive);
       pEls.btnPlay.classList.toggle("hidden", !isDeepDive);
       pEls.btnSpeed.classList.toggle("hidden", !isDeepDive);
 
       state.vttCues = isDeepDive ? parseVtt(langData.subtitles_vtt || "") : [];
+      rebuildSpeakerMeta(langData);
       resolveSubtitleDefault();
+      renderTranscriptDrawer();
 
       // Chapters dropdown
       pEls.chapters.replaceChildren();
@@ -1090,8 +1313,9 @@
 
         const wasPlaying = state.playing;
         pEls.audio.pause();
-        pEls.audio.src = resolveAssetUrl(langData.audio.file);
+        pEls.audio.src = langData.audio.data_uri || resolveAssetUrl(langData.audio.file);
         pEls.audio.playbackRate = SPEED_OPTIONS[state.speedIndex];
+        updatePlayButtonLabel();
 
         if (seekSlideId && Array.isArray(langData.timeline)) {
           const cue = langData.timeline.find(t => t.slide_id === seekSlideId);
@@ -1111,13 +1335,14 @@
         pEls.audio.pause();
         pEls.audio.removeAttribute("src");
         state.playing = false;
-        pEls.btnPlay.textContent = "Play";
+        updatePlayButtonLabel();
       }
     }
 
     function setTheme(theme) {
       state.theme = theme === "dark" ? "dark" : "light";
       els.html.setAttribute("data-theme", state.theme);
+      pEls.root.setAttribute("data-theme", state.theme);
       els.btnThemeLight.setAttribute("aria-pressed", String(state.theme === "light"));
       els.btnThemeDark.setAttribute("aria-pressed", String(state.theme === "dark"));
       renderSlideStage();
@@ -1275,17 +1500,25 @@
       updateSubtitles();
     });
 
+    function setPseudoFullscreen(active) {
+      if (state.pseudoFs === active) return;
+      state.pseudoFs = active;
+      if (active) {
+        els.playerHost.setAttribute("data-pseudo-fs", "");
+        document.documentElement.style.overflow = "hidden";
+      } else {
+        els.playerHost.removeAttribute("data-pseudo-fs");
+        document.documentElement.style.overflow = "";
+      }
+      const isFs = Boolean(document.fullscreenElement) || state.pseudoFs;
+      pEls.root.setAttribute("data-layout", isFs || state.layout === "presentation" ? "presentation" : "blog");
+      pEls.btnFs.textContent = isFs ? "Exit Fullscreen" : "Fullscreen";
+      pEls.btnFs.setAttribute("aria-pressed", String(isFs));
+    }
+
     // Bind player controls
-    pEls.btnPrev.addEventListener("click", () => {
-      state.slideIndex = Math.max(0, state.slideIndex - 1);
-      renderSlideStage();
-    });
-    pEls.btnNext.addEventListener("click", () => {
-      const langData = getActiveLangData();
-      if (!langData) return;
-      state.slideIndex = Math.min(langData.slides.length - 1, state.slideIndex + 1);
-      renderSlideStage();
-    });
+    pEls.btnPrev.addEventListener("click", () => stepSlide(-1));
+    pEls.btnNext.addEventListener("click", () => stepSlide(1));
     pEls.chapters.addEventListener("change", () => {
       const langData = getActiveLangData();
       if (!langData) return;
@@ -1319,29 +1552,41 @@
       updateSubtitles();
       syncUrlHash();
     });
+    pEls.btnTranscript.addEventListener("click", () => {
+      state.transcriptOpen = !state.transcriptOpen;
+      renderTranscriptDrawer();
+    });
     pEls.btnNotes.addEventListener("click", () => {
       state.notesOpen = !state.notesOpen;
       renderSlideStage();
     });
     pEls.btnFs.addEventListener("click", () => {
+      if (state.pseudoFs) {
+        setPseudoFullscreen(false);
+        return;
+      }
       if (document.fullscreenElement) {
         document.exitFullscreen().catch(() => {});
-      } else if (els.playerHost.requestFullscreen) {
-        els.playerHost.requestFullscreen().catch(() => {});
+      } else if (typeof els.playerHost.requestFullscreen === "function") {
+        els.playerHost.requestFullscreen().catch(() => setPseudoFullscreen(true));
+      } else {
+        setPseudoFullscreen(true);
       }
     });
     document.addEventListener("fullscreenchange", () => {
-      const isFs = Boolean(document.fullscreenElement);
+      const isFs = Boolean(document.fullscreenElement) || state.pseudoFs;
       pEls.root.setAttribute("data-layout", isFs || state.layout === "presentation" ? "presentation" : "blog");
+      pEls.btnFs.textContent = isFs ? "Exit Fullscreen" : "Fullscreen";
+      pEls.btnFs.setAttribute("aria-pressed", String(isFs));
     });
 
     pEls.audio.addEventListener("play", () => {
       state.playing = true;
-      pEls.btnPlay.textContent = "Pause";
+      updatePlayButtonLabel();
     });
     pEls.audio.addEventListener("pause", () => {
       state.playing = false;
-      pEls.btnPlay.textContent = "Play";
+      updatePlayButtonLabel();
     });
     pEls.audio.addEventListener("timeupdate", () => {
       const langData = getActiveLangData();
@@ -1382,22 +1627,23 @@
       if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
       const langData = getActiveLangData();
       if (!langData) return;
+      if (e.key === "Escape" && state.pseudoFs) {
+        e.preventDefault();
+        setPseudoFullscreen(false);
+        return;
+      }
       if (e.key === "ArrowRight") {
         e.preventDefault();
-        state.slideIndex = Math.min(langData.slides.length - 1, state.slideIndex + 1);
-        renderSlideStage();
+        stepSlide(1);
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
-        state.slideIndex = Math.max(0, state.slideIndex - 1);
-        renderSlideStage();
+        stepSlide(-1);
       } else if (e.key === "Home") {
         e.preventDefault();
-        state.slideIndex = 0;
-        renderSlideStage();
+        stepSlide(-state.slideIndex);
       } else if (e.key === "End") {
         e.preventDefault();
-        state.slideIndex = langData.slides.length - 1;
-        renderSlideStage();
+        stepSlide(langData.slides.length - 1 - state.slideIndex);
       } else if (e.key === " " || e.key.toLowerCase() === "k") {
         if (langData.mode === "deepdive") {
           e.preventDefault();

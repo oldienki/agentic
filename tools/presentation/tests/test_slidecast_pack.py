@@ -48,6 +48,7 @@ def _make_bundle(
     vtt_text: str = "WEBVTT\n\n00:00:00.000 --> 00:00:03.000\n<v Alex>Hello world.\n",
     width: int = 960,
     height: int = 540,
+    speakers: list[dict[str, object]] | None = None,
 ) -> Path:
     bundle_dir.mkdir(parents=True, exist_ok=True)
     themes = themes or ["light", "dark"]
@@ -130,6 +131,8 @@ def _make_bundle(
             {"start_ms": 0, "end_ms": 1500, "slide_id": slide_ids[0], "chapter_index": 1},
             {"start_ms": 1500, "end_ms": 3000, "slide_id": slide_ids[-1], "chapter_index": 1},
         ]
+    if speakers is not None:
+        manifest["speakers"] = speakers
 
     (bundle_dir / "slidecast.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
@@ -286,6 +289,60 @@ class TestSlidecastPackHappyPath(unittest.TestCase):
         self.assertEqual(data["slide_format"], "html")
         self.assertIn("sc-slide", data["langs"]["ru"]["slides"][0]["light"])
         self.assertIn("en-dark-intro.md#1", data["langs"]["en"]["slides"][1]["dark"])
+
+    def test_pack_preserves_speakers_and_embeds_audio_only_in_viewer(self) -> None:
+        import base64
+
+        speakers = [
+            {"name": "Alex", "role": "Host"},
+            {"name": "Maya", "role": "Architect"},
+            {"name": "Sam", "role": "Skeptic"},
+        ]
+        _make_bundle(
+            self.repo / "output/deepdives/trio-en.slidecast",
+            bundle_id="trio-en",
+            lang="en",
+            mode="deepdive",
+            slide_format="html",
+            audio_bytes=b"FAKE-M4A-EMBED",
+            speakers=speakers,
+        )
+        _make_bundle(
+            self.repo / "output/deepdives/trio-ru.slidecast",
+            bundle_id="trio-ru",
+            lang="ru",
+            mode="deck",
+            slide_format="html",
+        )
+
+        rc = deepdive_cli.main(
+            [
+                "pack",
+                "trio-en",
+                "trio-ru",
+                "--name",
+                "trio",
+                "--embed-audio",
+                "--project-root",
+                str(self.repo),
+            ]
+        )
+        self.assertEqual(rc, 0)
+
+        pack_path = self.repo / "output/deepdives/trio.slidecast.json"
+        viewer_path = self.repo / "output/deepdives/trio.preview.html"
+        pack_data = json.loads(pack_path.read_text(encoding="utf-8"))
+        self.assertEqual(pack_data["langs"]["en"]["speakers"], speakers)
+        self.assertNotIn("data_uri", pack_data["langs"]["en"]["audio"])
+
+        viewer_html = viewer_path.read_text(encoding="utf-8")
+        marker = '<script type="application/json" id="slidecast-data">'
+        start = viewer_html.index(marker) + len(marker)
+        end = viewer_html.index("</script>", start)
+        viewer_data = json.loads(viewer_html[start:end])
+        expected_uri = "data:audio/mp4;base64," + base64.b64encode(b"FAKE-M4A-EMBED").decode("ascii")
+        self.assertEqual(viewer_data["langs"]["en"]["audio"]["data_uri"], expected_uri)
+        self.assertEqual(viewer_data["langs"]["ru"]["mode"], "deck")
 
 
 class TestSlidecastPackEdgeCases(unittest.TestCase):
@@ -463,6 +520,21 @@ class TestSlidecastPackNegativeCases(unittest.TestCase):
                 [b_dup_id],
                 out_path=self.repo / "out/dup.slidecast.json",
                 pack_id="dup",
+            )
+
+    def test_rejects_malformed_speakers_metadata(self) -> None:
+        b_bad_spk = _make_bundle(
+            self.repo / "b-bad-spk",
+            bundle_id="badspk",
+            lang="en",
+            mode="deepdive",
+            speakers=[{"name": "", "role": "Host"}],
+        )
+        with self.assertRaisesRegex(ValueError, "speakers\\[0\\]\\.name"):
+            slidecast_pack.pack_slidecast(
+                [b_bad_spk],
+                out_path=self.repo / "out/badspk.slidecast.json",
+                pack_id="badspk",
             )
 
 

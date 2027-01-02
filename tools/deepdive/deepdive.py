@@ -324,27 +324,41 @@ def run_engine_container(
     return res.returncode
 
 
-def default_voices_toml(engine_name: str, lang: str) -> str:
+def default_voices_toml(engine_name: str, lang: str, speakers: int = 2) -> str:
+    if speakers not in (2, 3):
+        raise ValueError(f"Unsupported speaker count '{speakers}' (expected 2 or 3)")
     if engine_name == "piper":
         if lang == "ru":
-            return (
-                'Alex = { voice = "ru_RU-dmitri-medium", speed = 1.0 }\n'
-                'Maya = { voice = "ru_RU-irina-medium", speed = 1.0 }\n'
-            )
-        return (
-            'Alex = { voice = "en_US-ryan-medium", speed = 1.0 }\n'
-            'Maya = { voice = "en_US-lessac-medium", speed = 1.0 }\n'
-        )
+            lines = [
+                'Alex = { voice = "ru_RU-dmitri-medium", speed = 1.0, role = "Host" }',
+                'Maya = { voice = "ru_RU-irina-medium", speed = 1.0, role = "Architect" }',
+            ]
+            if speakers == 3:
+                lines.append('Sam = { voice = "ru_RU-denis-medium", speed = 1.0, role = "Skeptic" }')
+            return "\n".join(lines) + "\n"
+        lines = [
+            'Alex = { voice = "en_US-ryan-medium", speed = 1.0, role = "Host" }',
+            'Maya = { voice = "en_US-lessac-medium", speed = 1.0, role = "Architect" }',
+        ]
+        if speakers == 3:
+            lines.append('Sam = { voice = "en_US-amy-medium", speed = 1.0, role = "Skeptic" }')
+        return "\n".join(lines) + "\n"
     if lang == "es":
-        return (
-            'Alex = { voice = "em_alex", speed = 1.08 }\n'
-            'Maya = { voice = "ef_dora", speed = 1.05 }\n'
-        )
+        lines = [
+            'Alex = { voice = "em_alex", speed = 1.08, role = "Host" }',
+            'Maya = { voice = "ef_dora", speed = 1.05, role = "Architect" }',
+        ]
+        if speakers == 3:
+            lines.append('Sam = { voice = "em_santa", speed = 1.06, role = "Skeptic" }')
+        return "\n".join(lines) + "\n"
     # Default: kokoro (natural English multi-speaker)
-    return (
-        'Alex = { voice = "am_michael", speed = 1.24 }\n'
-        'Maya = { voice = "af_heart", speed = 1.14 }\n'
-    )
+    lines = [
+        'Alex = { voice = "am_michael", speed = 1.24, role = "Host" }',
+        'Maya = { voice = "af_heart", speed = 1.14, role = "Architect" }',
+    ]
+    if speakers == 3:
+        lines.append('Sam = { voice = "am_adam", speed = 1.16, role = "Skeptic" }')
+    return "\n".join(lines) + "\n"
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -379,8 +393,13 @@ def cmd_init(args: argparse.Namespace) -> int:
     title = args.title or slug.replace("-", " ").replace("_", " ").title()
     subtitle = args.subtitle or ""
     author = args.author or ""
+    speakers = int(getattr(args, "speakers", 2))
+    if speakers not in (2, 3):
+        sys.exit(f"[error] --speakers must be 2 or 3 (got {speakers})")
     formats_toml = ", ".join(json.dumps(f) for f in formats)
-    voices_block = default_voices_toml(engine_name, lang)
+    voices_block = default_voices_toml(engine_name, lang, speakers=speakers)
+    pres_slug = (getattr(args, "presentation", "") or "").strip()
+    pres_line = f"presentation = {json.dumps(pres_slug)}\n" if pres_slug else ""
 
     manifest_text = (
         "[deepdive]\n"
@@ -390,6 +409,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         f"lang = {json.dumps(lang)}\n"
         f"engine = {json.dumps(engine_name)}\n"
         f"formats = [{formats_toml}]\n"
+        f"{pres_line}"
         f'output_dir = "{DEFAULT_OUTPUT_REL.as_posix()}"\n'
         "turn_pause_ms = 150\n"
         "same_speaker_pause_ms = 80\n"
@@ -413,6 +433,10 @@ def cmd_init(args: argparse.Namespace) -> int:
         "**Alex:** Welcome to this technical deep dive. Today we are unpacking the core design and what trips people up in practice.\n\n"
         "**Maya:** Right, and instead of reading documentation bullet by bullet, let's walk through a real failure scenario step by step.\n"
     )
+    if speakers == 3:
+        intro_md += (
+            "\n**Sam:** And I will push back on every assumption and ask what breaks when the workload scales.\n"
+        )
     (src_dir / "intro.md").write_text(intro_md, encoding="utf-8")
 
     rel_src = src_dir.relative_to(project_root)
@@ -591,6 +615,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
             pack_id=pack_id,
             default_lang=args.default_lang,
             write_viewer=not args.no_viewer,
+            embed_audio=bool(args.embed_audio),
         )
     except (OSError, ValueError) as exc:
         print(f"[error] {exc}", file=sys.stderr)
@@ -656,6 +681,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--lang", default="en", help="Language code (default: en)")
     p_init.add_argument("--engine", default=None, help="TTS engine (default: kokoro for en, piper for ru)")
     p_init.add_argument("--formats", default="mp3", help="Comma-separated formats: mp3,opus,wav,mp4,slidecast (default: mp3)")
+    p_init.add_argument("--speakers", type=int, default=2, choices=[2, 3], help="Number of persona voices to scaffold (2 or 3; default: 2)")
+    p_init.add_argument("--presentation", default="", help="Optional linked presentation slug under docs/presentations/src/")
     p_init.add_argument("--force", action="store_true", help="Overwrite existing directory")
     p_init.set_defaults(func=cmd_init)
 
@@ -698,6 +725,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_pack.add_argument("--default-lang", default=None, help="Default language code (default: first bundle lang)")
     p_pack.add_argument("--out", default=None, help="Output .slidecast.json path (default: output/deepdives/<name>.slidecast.json)")
     p_pack.add_argument("--no-viewer", action="store_true", help="Skip generating sibling <name>.preview.html viewer")
+    p_pack.add_argument(
+        "--embed-audio",
+        action="store_true",
+        help="Inline base64 audio data URIs into <name>.preview.html for single-file sharing",
+    )
     p_pack.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
     p_pack.set_defaults(func=cmd_pack)
 

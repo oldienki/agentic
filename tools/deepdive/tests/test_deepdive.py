@@ -575,6 +575,102 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
             self.assertLess(entry["start_ms"], entry["end_ms"])
         self.assertEqual(tl[-1]["end_ms"], data["audio"]["duration_ms"])
 
+    def test_three_persona_roles_cache_invariance_and_init_speakers(self) -> None:
+        import json
+        from unittest import mock
+
+        # Happy: init --speakers 3 across en/ru/es + --presentation
+        for slug, lang, expected_voice in (
+            ("trio-en", "en", "am_adam"),
+            ("trio-ru", "ru", "ru_RU-denis-medium"),
+            ("trio-es", "es", "em_santa"),
+        ):
+            rc = cli.main(
+                [
+                    "init",
+                    slug,
+                    "--project-root",
+                    str(self.repo),
+                    "--lang",
+                    lang,
+                    "--formats",
+                    "slidecast",
+                    "--speakers",
+                    "3",
+                    "--presentation",
+                    "arch",
+                ]
+            )
+            self.assertEqual(rc, 0)
+            mf_path = self.repo / "docs" / "deepdives" / "src" / slug / "DeepDive.toml"
+            cfg = common.parse_manifest(mf_path)
+            self.assertEqual(list(cfg.voices.keys()), ["Alex", "Maya", "Sam"])
+            self.assertEqual(cfg.voices["Sam"].voice, expected_voice)
+            self.assertEqual(cfg.voices["Sam"].role, "Skeptic")
+            self.assertEqual(cfg.presentation, "arch")
+            intro_txt = (mf_path.parent / "intro.md").read_text(encoding="utf-8")
+            self.assertIn("**Sam:**", intro_txt)
+
+        # Edge: changing VoiceSpec.role does not alter TTS turn_cache_key
+        v_a = common.VoiceSpec(speaker="Sam", voice="am_adam", speed=1.1, lang="en", role="Skeptic")
+        v_b = common.VoiceSpec(speaker="Sam", voice="am_adam", speed=1.1, lang="en", role="Reviewer")
+        self.assertEqual(
+            common.turn_cache_key("kokoro", "1.0.0", v_a, "Check latency."),
+            common.turn_cache_key("kokoro", "1.0.0", v_b, "Check latency."),
+        )
+
+        # Happy: assemble_slidecast emits speakers metadata with roles
+        trio_cfg = common.parse_manifest(self.repo / "docs" / "deepdives" / "src" / "trio-en" / "DeepDive.toml")
+        _, src_manifest = common.load_slidecast_manifest(self.repo, "arch")
+        out_bundle = self.repo / "output" / "deepdives" / "trio.slidecast"
+        wav = self.repo / "trio.wav"
+        common.write_silence_wav(wav, 100)
+        with mock.patch.object(common, "assemble_audio", side_effect=lambda _c, dst, _f, **_k: dst.write_bytes(b"M4A")):
+            common.assemble_slidecast(
+                cfg=trio_cfg,
+                engine_name="kokoro",
+                source_bundle_dir=self.src_bundle,
+                source_manifest=src_manifest,
+                clip_paths=[wav],
+                slide_id_cues=[("title", 1, 0.5)],
+                chapters=[("intro.md", "Opening", 0, 500)],
+                subtitles=[(0.0, 0.5, "Sam", "Hi")],
+                total_duration_secs=0.5,
+                output_dir=out_bundle,
+                normalize_loudness=False,
+                metadata={},
+            )
+        sc_data = json.loads((out_bundle / "slidecast.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            sc_data["speakers"],
+            [
+                {"name": "Alex", "role": "Host"},
+                {"name": "Maya", "role": "Architect"},
+                {"name": "Sam", "role": "Skeptic"},
+            ],
+        )
+
+        # Negative: declared speaker with 0 spoken turns emits warning; non-string role rejected
+        (self.repo / "docs" / "deepdives" / "src" / "trio-en" / "intro.md").write_text(
+            "<!-- slide: title -->\n**Alex:** Hello.\n**Maya:** Hi.\n",
+            encoding="utf-8",
+        )
+        items, perrs = common.load_script(trio_cfg)
+        _errs, warns, _stats = common.lint_script(trio_cfg, items, perrs, repo_root=self.repo)
+        self.assertTrue(any("declared speaker 'Sam' has 0 spoken turns" in w for w in warns))
+
+        bad_role_mf = self.repo / "bad_role.toml"
+        bad_role_mf.write_text(
+            '[deepdive]\ntitle = "Bad"\n[voices]\nAlex = { voice = "am_michael", role = 42 }\n'
+            '[[segments]]\nfile = "intro.md"\n',
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "role must be a string"):
+            common.parse_manifest(bad_role_mf)
+
+        with self.assertRaises(SystemExit):
+            cli.main(["init", "quad", "--project-root", str(self.repo), "--speakers", "4"])
+
 
 if __name__ == "__main__":
     unittest.main()

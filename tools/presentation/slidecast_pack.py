@@ -11,6 +11,8 @@ Python 3.11+ standard library only; requires no Docker invocation.
 
 from __future__ import annotations
 
+import base64
+import copy
 import hashlib
 import json
 import os
@@ -280,6 +282,25 @@ def render_viewer_html(
     return template.replace(VIEWER_PLACEHOLDER, embedded, 1)
 
 
+def _normalize_speakers(raw_speakers: Any, source_label: str) -> list[dict[str, str]]:
+    if raw_speakers is None:
+        return []
+    if not isinstance(raw_speakers, list):
+        raise ValueError(f"{source_label}: 'speakers' must be a list of objects")
+    normalized: list[dict[str, str]] = []
+    for idx, item in enumerate(raw_speakers):
+        if not isinstance(item, dict):
+            raise ValueError(f"{source_label}: speakers[{idx}] must be an object")
+        name = item.get("name")
+        role = item.get("role", "")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"{source_label}: speakers[{idx}].name must be a non-empty string")
+        if role is not None and not isinstance(role, str):
+            raise ValueError(f"{source_label}: speakers[{idx}].role must be a string")
+        normalized.append({"name": name.strip(), "role": (role or "").strip()})
+    return normalized
+
+
 def pack_slidecast(
     bundle_dirs: list[Path],
     *,
@@ -287,6 +308,7 @@ def pack_slidecast(
     pack_id: str | None = None,
     default_lang: str | None = None,
     write_viewer: bool = True,
+    embed_audio: bool = False,
     viewer_path: Path | None = None,
     template_path: Path = VIEWER_TEMPLATE_PATH,
 ) -> PackResult:
@@ -320,6 +342,7 @@ def pack_slidecast(
     seen_langs_lower: set[str] = set()
     ordered_langs: list[str] = []
     langs_payload: dict[str, dict[str, Any]] = {}
+    audio_sources_by_lang: dict[str, Path] = {}
     copied_assets: list[str] = []
     pending_copies: list[tuple[Path, Path, str]] = []
     out_dir = out_path.resolve().parent
@@ -433,6 +456,9 @@ def pack_slidecast(
             "slides": packed_slides,
             "chapters": list(manifest.get("chapters") or []),
         }
+        speakers_norm = _normalize_speakers(manifest.get("speakers"), bundle_dir.name)
+        if speakers_norm:
+            lang_entry["speakers"] = speakers_norm
 
         if mode == "deepdive":
             audio_meta = manifest.get("audio")
@@ -443,6 +469,7 @@ def pack_slidecast(
                 audio_meta.get("file", ""),
                 "audio",
             )
+            audio_sources_by_lang[lang] = audio_src
             audio_sha = sha256_file(audio_src)
             audio_ext = audio_src.suffix.lower() or ".m4a"
             rel_audio = f"{resolved_pack_id}.{lang}{audio_ext}"
@@ -514,7 +541,15 @@ def pack_slidecast(
     resolved_viewer: Path | None = None
     if write_viewer:
         resolved_viewer = (viewer_path or default_viewer_path(resolved_out_path)).resolve()
-        html = render_viewer_html(pack_payload, template_path=template_path)
+        viewer_payload = pack_payload
+        if embed_audio and audio_sources_by_lang:
+            viewer_payload = copy.deepcopy(pack_payload)
+            for lang, audio_src in audio_sources_by_lang.items():
+                b64 = base64.b64encode(audio_src.read_bytes()).decode("ascii")
+                ext = audio_src.suffix.lower()
+                mime = "audio/mpeg" if ext == ".mp3" else ("audio/ogg" if ext == ".opus" else "audio/mp4")
+                viewer_payload["langs"][lang]["audio"]["data_uri"] = f"data:{mime};base64,{b64}"
+        html = render_viewer_html(viewer_payload, template_path=template_path)
         atomic_write_text(resolved_viewer, html)
 
     return PackResult(

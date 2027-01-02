@@ -578,6 +578,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
             pack_id=pack_id,
             default_lang=args.default_lang,
             write_viewer=not args.no_viewer,
+            embed_audio=bool(args.embed_audio),
         )
     except (OSError, ValueError) as exc:
         print(f"[error] {exc}", file=sys.stderr)
@@ -734,6 +735,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_pack.add_argument("--default-lang", default=None, help="Default language code (default: first bundle lang)")
     p_pack.add_argument("--out", default=None, help="Output .slidecast.json path (default: output/slidecasts/<name>.slidecast.json)")
     p_pack.add_argument("--no-viewer", action="store_true", help="Skip generating sibling <name>.preview.html viewer")
+    p_pack.add_argument(
+        "--embed-audio",
+        action="store_true",
+        help="Inline base64 audio data URIs into <name>.preview.html for single-file sharing",
+    )
     p_pack.add_argument("--project-root", default=None, help="Host project root (default: cwd)")
     p_pack.set_defaults(func=cmd_pack)
 

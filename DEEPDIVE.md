@@ -67,8 +67,10 @@ segment_pause_ms = 550             # Breath pause between segments
 normalize_loudness = true          # EBU R128 loudness normalization (-16 LUFS)
 
 [voices]
-Alex = { voice = "am_michael", speed = 1.24 }
-Maya = { voice = "af_heart", speed = 1.14 }
+Alex = { voice = "am_michael", speed = 1.24, role = "Host" }
+Maya = { voice = "af_heart", speed = 1.14, role = "Architect" }
+# Optional 3rd persona (--speakers 3):
+# Sam = { voice = "am_adam", speed = 1.16, role = "Skeptic" }
 
 [pronunciation]                    # Expanded only for TTS; scripts & subtitles stay clean
 "gRPC" = "G-R-P-C"
@@ -94,8 +96,8 @@ title = "Real Failure Walkthrough"
 
 | Engine | Languages | Recommended Voices | Notes |
 | :--- | :--- | :--- | :--- |
-| `kokoro` | English (US/UK), ES, FR, IT, PT, JA, ZH | US: `am_michael`, `af_heart`, `af_bella`, `am_adam`, `am_puck`, `af_sarah`; UK: `bm_george`, `bf_emma`; ES: `em_alex`, `ef_dora` | Natural conversational prosody on CPU (82M ONNX). `init --lang es` defaults to `em_alex` (`1.08`) and `ef_dora` (`1.05`). |
-| `piper` | Russian, English | RU: `ru_RU-dmitri-medium`, `ru_RU-irina-medium`; EN: `en_US-ryan-medium`, `en_US-lessac-medium` | Very fast ONNX CPU synthesis; clean narrator tone. |
+| `kokoro` | English (US/UK), ES, FR, IT, PT, JA, ZH | US: `am_michael`, `af_heart`, `af_bella`, `am_adam`, `am_puck`, `af_sarah`; UK: `bm_george`, `bf_emma`; ES: `em_alex`, `ef_dora`, `em_santa` | Natural conversational prosody on CPU (82M ONNX). `init --lang es --speakers 3` uses `em_alex`, `ef_dora`, and `em_santa`. |
+| `piper` | Russian, English | RU: `ru_RU-dmitri-medium`, `ru_RU-irina-medium`, `ru_RU-denis-medium`; EN: `en_US-ryan-medium`, `en_US-lessac-medium`, `en_US-amy-medium` | Very fast ONNX CPU synthesis; supports 2–3 distinct personas per language. |
 
 ---
 

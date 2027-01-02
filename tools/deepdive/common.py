@@ -60,6 +60,7 @@ class VoiceSpec:
     voice: str
     speed: float = 1.0
     lang: str = ""
+    role: str = ""
 
 
 @dataclass
@@ -167,11 +168,15 @@ def parse_manifest(manifest_path: Path) -> DeepDiveConfig:
             voice_id = str(spec.get("voice") or "").strip()
             if not voice_id:
                 raise ValueError(f"voices.{spk} is missing required 'voice' field")
+            raw_role = spec.get("role", "")
+            if raw_role is not None and not isinstance(raw_role, str):
+                raise ValueError(f"voices.{spk}.role must be a string in {manifest_path}")
             voices[spk] = VoiceSpec(
                 speaker=spk,
                 voice=voice_id,
                 speed=float(spec.get("speed", 1.0)),
                 lang=str(spec.get("lang") or lang_default),
+                role=(raw_role or "").strip(),
             )
         else:
             raise ValueError(f"Invalid voices.{spk} entry in {manifest_path}")
@@ -689,7 +694,13 @@ def lint_script(
                 f"script is long: {total_words} words (target <= {cfg.lint.max_words})"
             )
         if len(cfg.voices) >= 2 and total_words > 0:
-            for spk, wc in words_by_speaker.items():
+            for spk in cfg.voices:
+                wc = words_by_speaker.get(spk, 0)
+                if wc == 0:
+                    warnings.append(
+                        f"speaker balance: declared speaker '{spk}' has 0 spoken turns"
+                    )
+                    continue
                 share = wc / total_words
                 if share > 0.78:
                     warnings.append(
@@ -1119,6 +1130,10 @@ def assemble_slidecast(
             encoding="utf-8",
         )
 
+        speakers_payload = [
+            {"name": spk, "role": spec.role}
+            for spk, spec in cfg.voices.items()
+        ]
         # 4. Write narrated slidecast.json v1
         narrated_manifest: dict[str, Any] = {
             "schema_version": SLIDECAST_SCHEMA_VERSION,
@@ -1136,6 +1151,7 @@ def assemble_slidecast(
             "subtitle": cfg.subtitle,
             "author": cfg.author,
             "date": cfg.date,
+            "speakers": speakers_payload,
             "audio": {
                 "file": "audio.m4a",
                 "codec": "aac",

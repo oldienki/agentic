@@ -21,13 +21,15 @@ WORKDIR /opt/deepdive
 
 RUN pip install --no-cache-dir piper-tts
 
-# Pre-bake RU (irina, dmitri) and EN (lessac, ryan) medium ONNX voice models
+# Pre-bake RU (irina, dmitri, denis) and EN (lessac, ryan, amy) medium ONNX voice models
 RUN mkdir -p /opt/deepdive/voices \
     && for spec in \
         "ru/ru_RU/irina/medium/ru_RU-irina-medium" \
         "ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium" \
+        "ru/ru_RU/denis/medium/ru_RU-denis-medium" \
         "en/en_US/lessac/medium/en_US-lessac-medium" \
-        "en/en_US/ryan/medium/en_US-ryan-medium"; do \
+        "en/en_US/ryan/medium/en_US-ryan-medium" \
+        "en/en_US/amy/medium/en_US-amy-medium"; do \
         base=$(basename "$spec"); \
         curl -fsSL -o "/opt/deepdive/voices/${base}.onnx" \
             "https://huggingface.co/rhasspy/piper-voices/resolve/main/${spec}.onnx"; \

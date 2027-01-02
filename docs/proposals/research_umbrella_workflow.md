@@ -68,7 +68,7 @@ flowchart TD
 Implement a zero-dependency Python 3.11+ CLI under `tools/research/research.py` (with unit tests in `tools/research/tests/test_research.py`) providing four subcommands:
 
 - **`env [--format md|json] [--root DIR]`:** Probes host OS, kernel release (`uname`), CPU count, `/dev/kvm` access, `docker`/`podman`, `unshare`, `qemu-system-*`, `vng`, network/bench utilities (`ip`, `tc`, `nft`, `iperf3`, `tcpdump`, `tshark`, `hyperfine`, `perf`), compilers (`rustc`, `cargo`, `gcc`, `clang`, `go`, `python3`), and discovered skill directories (`.agents/skills.json`, `.claude/skills/`, `agentic/skills/`, `skills/`). Uses bounded subprocess timeouts (`<= 5s`) and never executes `shell=True`.
-- **`init <slug> --class <class> [--root DIR] [--author NAME] [--force]`:** Validates `<slug>` (`^[a-z0-9][a-z0-9_-]{0,47}$`), enforces path containment inside `<root>`, creates `project/research/<slug>/` (`repro.sh`, `artifacts/`, `manifest.json`), and writes a draft `docs/research/<slug>.md` rendered from `templates/research.md` with today's ISO date and selected class. Refuses to overwrite existing files unless `--force` is set.
+- **`init <slug> --class <class> [--root DIR] [--author NAME] [--env SUMMARY] [--force]`:** Validates `<slug>` (`^[a-z0-9][a-z0-9_-]{0,47}$`), enforces path containment inside `<root>`, creates `project/research/<slug>/` (`repro.sh`, `artifacts/`, `manifest.json`), and writes a draft `docs/research/<slug>.md` rendered from `templates/research.md` with today's ISO date, selected class, `Status: active`, `Verdict: pending`, `Author` (from `--author`, else `git config user.name`, else `agent`), and `Environment` (from `--env`, else host `<sysname> <release> (<machine>)`). Refuses to overwrite existing files unless `--force` is set.
 - **`stats <path> [--column NAME] [--compare BASELINE] [--format md|json]`:** Reads numeric samples from CSV (header column or single column) or JSON (array of numbers or array of objects with `--column`), rejects empty or non-finite values (`NaN`/`inf`), and computes `n`, `min`, `median`, `mean`, `p95`, `p99`, `max`, `stdev`, `mad`, and `cv_pct` (warning when `cv_pct > 10%` or `n < 5`). When `--compare` is given, computes baseline-vs-candidate speedup ratio and median delta percentage.
 - **`cleanup <slug> [--root DIR] [--dry-run]`:** Safely removes only resources explicitly bound to `<slug>`:
   1. Docker containers matching `--filter label=agentic.research=<slug>` (only if `docker` is present).
@@ -81,8 +81,8 @@ Implement a zero-dependency Python 3.11+ CLI under `tools/research/research.py` 
 - **`scripts/agentic-lint.py`:**
   - Add `"research"` to `CHECKS`.
   - Add constants `RESEARCH_SECTIONS`, `RESEARCH_STATES` (`active`, `concluded`, `superseded`), `RESEARCH_CLASSES` (`framework-probe`, `os-capability`, `network-sim`, `perf-bench`, `feasibility-spike`), and `RESEARCH_VERDICTS` (`feasible`, `infeasible`, `conditional`, `inconclusive`).
-  - Add `Linter.check_research()` checking every `docs/research/*.md` for required header fields (`Author`, `Date`, `Status`, `Class`, `Verdict`, `Environment`), ISO `Date`, valid enum values (allowing `Verdict: pending` only while `Status: active`), unresolved `<...>` placeholders, and missing sections.
-  - Add `"research.md"` to `SelfLinter.check_templates()` so `templates/research.md` stays locked to `RESEARCH_SECTIONS`.
+  - Add `Linter.check_research()` checking every `docs/research/*.md` for required header fields (`Author`, `Date`, `Status`, `Class`, `Verdict`, `Environment`), ISO `Date`, valid enum values (allowing `Verdict: pending` only while `Status: active`), lowercase slug filenames (`^[a-z0-9][a-z0-9_-]+\.md$`), unresolved `<...>` placeholders, and missing sections.
+  - Add `"research.md"` to `SelfLinter.check_templates()` (checking both `RESEARCH_SECTIONS` and `RESEARCH_FIELDS`) so `templates/research.md` stays locked to the linter constants.
 - **`Justfile` and `.github/workflows/ci.yml`:** Add `test-research` recipe (`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/research/tests -v`), include it in `test`, and add the matching step to CI.
 
 ```mermaid
@@ -202,7 +202,7 @@ Execute this plan under [WORKFLOW.md](../../WORKFLOW.md) using the Standard chan
   - `cleanup`: `--dry-run` reports planned Docker/PID/netns actions without executing, actual cleanup sends `SIGTERM` only to valid PIDs in `.pids` (rejecting `<= 1` or non-numeric lines), removes only `agentic.research=<slug>` containers and `res_<slug>_` netns, gracefully skips missing `docker`/`ip` binaries.
 - **Unit tests (`scripts/tests/test_agentic_lint.py`):**
   - Valid `concluded` research report passes cleanly; `active` report with `Verdict: pending` passes; `concluded` report with `Verdict: pending` fails; invalid `Status`, `Class`, `Verdict`, bad `Date`, missing fields/sections, and `<placeholder>` values fail; `doc-links` rejects a proposal link inside `docs/research/<slug>.md`.
-  - `TestTemplatesMatchLinter` passes with `templates/research.md` registered in `SelfLinter.check_templates()`.
+  - `TestTemplatesMatchLinter` includes `test_research_template` verifying `RESEARCH_SECTIONS` and `RESEARCH_FIELDS`, and passes with `templates/research.md` registered in `SelfLinter.check_templates()`.
 - **Invariant checks:**
   - `just -f Justfile test` runs all five unit test suites (`scripts`, `presentation`, `deepdive`, `ghidra`, `research`) with Python 3.11+ stdlib only and zero Docker requirement.
   - `just -f Justfile lint-self` exits `0` with zero errors and zero warnings.
@@ -211,3 +211,10 @@ Execute this plan under [WORKFLOW.md](../../WORKFLOW.md) using the Standard chan
 ## 9. Open Questions
 
 None.
+
+## Validation Record
+
+- **Validated:** 2027-01-02 @ `7dfa7cb` (body `sha256:21248158abd1`)
+- **Findings:** 0 critical, 1 warning, 1 note — all resolved
+  - `warning` (#1): `init` draft reports could trigger `agentic-lint.py` placeholder warnings if `Author` and `Environment` defaults were unspecified; amended Section 4.3 to define deterministic defaults (`--author`/`git config user.name`/`agent` and `--env`/host `uname`) so fresh drafts pass `--strict`.
+  - `note` (#2): Specified `RESEARCH_FIELDS` template-parity check in `SelfLinter.check_templates()`, lowercase slug filename check in `check_research()`, and explicit `test_research_template` in `TestTemplatesMatchLinter`.

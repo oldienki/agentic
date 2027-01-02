@@ -6,8 +6,8 @@ This document defines the workflow, script format, pronunciation rules, slide sy
 
 * **Source of truth:** Every episode lives as plain-text Markdown dialogue segments and a `DeepDive.toml` manifest under `docs/deepdives/src/<slug>/` (tracked in Git).
 * **Generated media stays out of Git:** Compiled audio, video, and narrated slidecast bundles (`mp3`, `opus`, `wav`, `mp4`, `<slug>.slidecast/`) are written to `output/deepdives/` (gitignored). Per-line TTS caches and preview clips live in `.cache/deepdive/` (gitignored).
-* **100% local synthesis:** All built-in engines run completely offline inside non-root Docker containers on CPU (`kokoro` for natural English and Spanish, `cosyvoice` / Fun-CosyVoice3-0.5B for natural zero-shot Russian with weights cached on the host under `~/.cache/deepdive/models`, `silero` v5 for fast 48 kHz Russian, and `piper` as a compact ONNX fallback). No source documents or scripts leave the machine.
-* **Pluggable TTS engines:** Each episode declares `engine = "kokoro"`, `engine = "cosyvoice"`, `engine = "silero"`, or `engine = "piper"` in `DeepDive.toml`. Adding another engine only requires creating `agentic/tools/deepdive/engines/<engine>/Dockerfile` and `runner.py`.
+* **100% local synthesis:** All built-in engines run completely offline inside non-root Docker containers on CPU (`kokoro` ONNX for natural English and Spanish, and `cosyvoice` running Fun-CosyVoice3-0.5B `Q8_0` via native C++/GGML `audio.cpp` with weights cached on the host under `~/.cache/deepdive/models` for Russian). No source documents or scripts leave the machine.
+* **Pluggable TTS engines:** Each episode declares `engine = "kokoro"` or `engine = "cosyvoice"` in `DeepDive.toml`. Adding another engine only requires creating `agentic/tools/deepdive/engines/<engine>/Dockerfile` and `runner.py`.
 * **Per-line SHA256 cache:** Every spoken turn is cached individually by `(engine, voice, speed, lang, speech_text)`. Editing one line re-synthesizes only that line and re-stitches audio/video in seconds via `ffmpeg` with EBU R128 loudness normalization.
 * **Declarative slide sync (zero manual timestamps):** For `mp4` video, dialogue segments declare `<!-- slide: ... -->` cues referencing slides from a linked presentation under `docs/presentations/src/<doc-name>/`. Exact per-slide durations, smooth crossfades, MP4 chapters, and toggleable soft subtitles are computed automatically from synthesized clip lengths.
 
@@ -55,7 +55,7 @@ subtitle = "Walkthrough of core subsystems and failure modes"
 author = "Engineering Team"
 date = "2026-12"
 lang = "en"                        # Default "en"; non-English uses `<slug>-<lang>`
-engine = "kokoro"                  # "kokoro" (EN/ES) | "cosyvoice" (RU default) | "silero" (fast RU) | "piper" (lightweight)
+engine = "kokoro"                  # "kokoro" (EN/ES) | "cosyvoice" (RU, audio.cpp Q8_0)
 formats = ["mp3", "mp4"]           # "mp3", "opus", "wav", "mp4", "slidecast"
 output_dir = "output/deepdives"    # Gitignored output directory
 presentation = "system-architecture"  # Optional: link presentation in docs/presentations/src/<doc>/ for MP4
@@ -97,9 +97,7 @@ title = "Real Failure Walkthrough"
 | Engine | Languages | Recommended Voices | Notes |
 | :--- | :--- | :--- | :--- |
 | `kokoro` | English (US/UK), ES, FR, IT, PT, JA, ZH | US: `am_michael`, `af_heart`, `am_adam`; UK: `bf_emma`, `bm_george`; ES: `em_alex`, `ef_dora`, `em_santa`, plus weighted blends (`ef_dora:0.65+af_bella:0.35`, `em_alex:0.55+bm_george:0.45`) | Natural conversational prosody on CPU (82M ONNX). See [docs/VOICES.md](docs/VOICES.md) for top 5 voices & default roles. |
-| `cosyvoice` | Russian (default for `--lang ru`), EN, ES, ZH, JA, KO, DE, FR, IT | RU (24 kHz): `ru_sofia` (**Оксана**), `ru_filip` (**Евгений**), `ru_ludvig`, `ru_tanja`, `ru_lidiya`, or custom `ref:<path>[|<transcript>]` | Fun-CosyVoice3-0.5B (Apache 2.0) zero-shot cloning. Weights (~4.4 GB) auto-cached on host in `~/.cache/deepdive/models` (not baked into Docker image). Auto-uses 2 CPU workers on >=16-core hosts (`COSYVOICE_WORKERS`). |
-| `silero` | Russian (fast CPU option) | RU (48 kHz): `aidar`, `xenia`, `eugene`, `kseniya`, `baya` | Very fast (~0.1× RTF) Russian CPU synthesis with automatic stress (`put_accent`), `ё` (`put_yo`), homograph resolution, and manual `+` stress marks. |
-| `piper` | Russian, English (lightweight fallback) | RU: `ru_RU-dmitri-medium`, `ru_RU-irina-medium`, `ru_RU-denis-medium`; EN: `en_US-ryan-medium`, `en_US-lessac-medium`, `en_US-amy-medium` | Very fast ONNX CPU synthesis; compact fallback image. |
+| `cosyvoice` | Russian (default for `--lang ru`), EN, ES, ZH, JA, KO, DE, FR, IT | RU (24 kHz): `ru_sofia` (**Оксана**), `ru_filip` (**Евгений**), `ru_ludvig`, `ru_tanja`, `ru_lidiya`, or custom `ref:<path>[|<transcript>]` | Fun-CosyVoice3-0.5B `Q8_0` (Apache 2.0) on native C++/GGML `audio.cpp` with per-ISA AVX2/AVX-512 dispatch and direct HiFT vocoder kernels. Single ~2.1 GiB GGUF cached on host in `~/.cache/deepdive/models/audio-cpp/`. Auto-uses 2 CPU workers on >=16-core hosts (`COSYVOICE_WORKERS`). |
 
 ---
 
@@ -247,7 +245,7 @@ All commands run from the host project root using `python3 agentic/tools/deepdiv
 
 | Command | Description |
 | :--- | :--- |
-| `build-image [--engine kokoro\|cosyvoice\|silero\|piper\|all]` | Build local TTS engine Docker image(s) |
+| `build-image [--engine kokoro\|cosyvoice\|all]` | Build local TTS engine Docker image(s) |
 | `init <slug> [options]` | Scaffold `docs/deepdives/src/<slug>/` with `DeepDive.toml` and starter segment |
 | `list` | List all Deep Dives, languages, engines, and built artifact status |
 | `check <slug> [--segment f] [--strict]` | Host-only static lint (speakers, duration, slide refs, slide pacing, unpronounceable tokens) |

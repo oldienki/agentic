@@ -319,7 +319,12 @@ def run_engine_container(
             f"DEEPDIVE_MODELS_DIR={CONTAINER_MODELS_DIR}",
         ]
     )
-    for passthrough_env in ("COSYVOICE_WORKERS", "COSYVOICE_THREADS"):
+    for passthrough_env in (
+        "COSYVOICE_WORKERS",
+        "COSYVOICE_THREADS",
+        "COSYVOICE_FLOW_STEPS",
+        "AUDIOCPP_BACKEND_IMPL",
+    ):
         val = os.environ.get(passthrough_env, "").strip()
         if val:
             cmd.extend(["-e", f"{passthrough_env}={val}"])
@@ -354,37 +359,13 @@ def run_engine_container(
 def default_voices_toml(engine_name: str, lang: str, speakers: int = 2) -> str:
     if speakers not in (2, 3):
         raise ValueError(f"Unsupported speaker count '{speakers}' (expected 2 or 3)")
-    if engine_name == "cosyvoice":
+    if engine_name == "cosyvoice" or lang == "ru":
         lines = [
             '"Оксана" = { voice = "ru_sofia", speed = 1.0, role = "Ведущая" }',
             '"Евгений" = { voice = "ru_filip", speed = 1.0, role = "Эксперт" }',
         ]
         if speakers == 3:
             lines.append('"Виктор" = { voice = "ru_ludvig", speed = 1.0, role = "Скептик" }')
-        return "\n".join(lines) + "\n"
-    if engine_name == "silero":
-        lines = [
-            '"Оксана" = { voice = "xenia", speed = 1.0, role = "Ведущая" }',
-            '"Евгений" = { voice = "eugene", speed = 1.0, role = "Эксперт" }',
-        ]
-        if speakers == 3:
-            lines.append('"Айдар" = { voice = "aidar", speed = 1.0, role = "Скептик" }')
-        return "\n".join(lines) + "\n"
-    if engine_name == "piper":
-        if lang == "ru":
-            lines = [
-                '"Оксана" = { voice = "ru_RU-irina-medium", speed = 1.0, role = "Ведущая" }',
-                '"Евгений" = { voice = "ru_RU-dmitri-medium", speed = 1.0, role = "Эксперт" }',
-            ]
-            if speakers == 3:
-                lines.append('"Денис" = { voice = "ru_RU-denis-medium", speed = 1.0, role = "Скептик" }')
-            return "\n".join(lines) + "\n"
-        lines = [
-            'Hannah = { voice = "en_US-lessac-medium", speed = 1.0, role = "Host" }',
-            'Michael = { voice = "en_US-ryan-medium", speed = 1.0, role = "Expert" }',
-        ]
-        if speakers == 3:
-            lines.append('Sam = { voice = "en_US-amy-medium", speed = 1.0, role = "Skeptic" }')
         return "\n".join(lines) + "\n"
     if lang == "es":
         lines = [
@@ -405,20 +386,15 @@ def default_voices_toml(engine_name: str, lang: str, speakers: int = 2) -> str:
 
 
 def _starter_intro_md(engine_name: str, lang: str, speakers: int) -> str:
+    del engine_name
     if lang == "ru":
-        if engine_name == "piper":
-            third = "Денис"
-        elif engine_name == "silero":
-            third = "Айдар"
-        else:
-            third = "Виктор"
         body = (
             "# Вступление\n\n"
             "**Оксана:** Привет, я Оксана! Сегодня разберём основную идею этого материала и посмотрим, как всё устроено на практике.\n\n"
             "**Евгений:** Привет, Оксана! А я дополню картину деталями из документации и исходного кода проекта.\n"
         )
         if speakers == 3:
-            body += f"\n**{third}:** А я проверю слабые места и пограничные сценарии, где решение может дать сбой.\n"
+            body += "\n**Виктор:** А я проверю слабые места и пограничные сценарии, где решение может дать сбой.\n"
         return body
     if lang == "es":
         body = (
@@ -804,7 +780,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_pack.set_defaults(func=cmd_pack)
 
     p_img = sub.add_parser("build-image", help="Build the Docker image for a local TTS engine")
-    p_img.add_argument("--engine", default="kokoro", help="Engine name (kokoro, cosyvoice, silero, piper) or 'all'")
+    p_img.add_argument("--engine", default="kokoro", help="Engine name (kokoro, cosyvoice) or 'all'")
     p_img.add_argument("--image", default=None, help="Custom Docker image tag")
     p_img.add_argument("--no-cache", action="store_true", help="Pass --no-cache to docker build")
     p_img.set_defaults(func=cmd_build_image)

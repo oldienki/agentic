@@ -33,9 +33,9 @@ Michael = { voice = "am_michael", speed = 1.18, role = "Expert" }
 
 ---
 
-## Russian (`ru` — `engine = "cosyvoice"` / Fun-CosyVoice3-0.5B, 24 kHz)
+## Russian (`ru` — `engine = "cosyvoice"` / Fun-CosyVoice3-0.5B via `audio.cpp` Q8_0, 24 kHz)
 
-Fun-CosyVoice3-0.5B (Apache 2.0) is the default local CPU Russian engine using zero-shot reference cloning for natural conversational Russian intonation. Model weights (~4.4 GB) are stored outside the Docker image in the host cache (`~/.cache/deepdive/models/Fun-CosyVoice3-0.5B-2512`, overridable via `DEEPDIVE_MODELS_DIR`), and the container runs strictly as the non-root host user. Fast CPU alternatives: `engine = "silero"` (v5, 48 kHz, ~0.1× RTF) and `engine = "piper"` (lightweight ONNX fallback).
+Fun-CosyVoice3-0.5B (Apache 2.0) running on the native C++/GGML **`audio.cpp`** backend (`Q8_0` quantization, portable per-ISA AVX2/AVX-512 CPU dispatch + direct HiFT vocoder kernels) is the local CPU Russian engine. The single model file (`~/.cache/deepdive/models/audio-cpp/cosyvoice3-q8_0.gguf`, ~2.1 GiB, overridable via `DEEPDIVE_MODELS_DIR`) is cached outside the lightweight Docker image, and the container runs strictly as the non-root host user.
 
 | # | Voice ID | Persona Name | Gender & Reference | Default Speed | Default Role | Character Fit |
 | :---: | :--- | :--- | :--- | :---: | :--- | :--- |
@@ -54,8 +54,6 @@ Default 2-persona `[voices]` block (quote Cyrillic keys in TOML):
 "Оксана" = { voice = "ru_sofia", speed = 1.0, role = "Ведущая" }
 "Евгений" = { voice = "ru_filip", speed = 1.0, role = "Эксперт" }
 ```
-
-Fast CPU alternative (`engine = "silero"`): `xenia` (**Оксана**), `eugene` (**Евгений**), `aidar`, `kseniya`, `baya`.
 
 ---
 

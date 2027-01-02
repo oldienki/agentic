@@ -59,7 +59,7 @@ The repository splits into six functional areas under `agentic/`:
 - **Client skills (`skills/<name>/SKILL.md`):** Twelve thin skill descriptors for `agy` and Claude Code pointing to core workflows (`article`, `deepdive`, `ghidra`, `implement`, `presentation`, `proposal`, `re-architect`, `request`, `review`, `revision`, `sketch`, `validate`).
 - **Host scripts (`scripts/`):** `agentic-lint.py` validates host documents and self-checks `agentic/` (`--self`, `--format json`); `link-skills.py` registers and prunes (`--prune`) skills into `.agents/skills.json` and `.claude/skills/`; `bootstrap.py` idempotently onboards host repositories.
 - **Dockerized tools (`tools/`):** `presentation/` (Marp + Typst pure-vector SVG + Mermaid + Chromium + host-side `slidecast_pack.py` & standalone HTML previewer), `deepdive/` (Kokoro/Piper ONNX TTS + FFmpeg + `pack`), and `ghidra/` (headless `pyghidra-mcp` Streamable HTTP backend + helper scripts).
-- **Task runner & CI (`Justfile`, `.github/workflows/`):** Local test and image recipes plus GitHub Actions workflows for unit tests + strict document linting (`ci.yml`) and path-scoped GHCR Docker image publishing (`deepdive-kokoro.yml`, `deepdive-piper.yml`, `ghidra-mcp.yml`, `presentation-marp.yml`, `presentation-typst.yml`).
+- **Task runner & CI (`Justfile`, `.github/workflows/`):** Local test and image recipes plus GitHub Actions workflows for unit tests + strict document linting (`ci.yml`) and path-scoped GHCR Docker image publishing (`deepdive-kokoro.yml`, `deepdive-cosyvoice.yml`, `ghidra-mcp.yml`, `presentation-marp.yml`, `presentation-typst.yml`).
 
 ```mermaid
 flowchart TD

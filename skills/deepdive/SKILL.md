@@ -3,8 +3,8 @@ name: deepdive
 description: >-
   Create, lint, preview, synthesize, and pack NotebookLM-style two-host technical audio,
   slide-synchronized video (MP4), and dual-theme narrated slidecast bundles (plus standalone HTML
-  previewers) locally using Dockerized CPU TTS engines (Kokoro for English/Spanish, Fun-CosyVoice3
-  default + Silero v5 / Piper for Russian) from project docs, codebase facts, and presentations. Use when the user asks for
+  previewers) locally using Dockerized CPU TTS engines (Kokoro ONNX for English/Spanish,
+  Fun-CosyVoice3 Q8_0 via audio.cpp for Russian) from project docs, codebase facts, and presentations. Use when the user asks for
   an audio deep dive, podcast walkthrough, spoken overview, slidecast, or narrated slide video
   under docs/deepdives/.
 ---

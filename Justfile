@@ -72,7 +72,7 @@ test-scripts:
 test-presentation:
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/presentation/tests -v
 
-# Rebuild a local Deep Dive TTS Docker image (kokoro, silero, piper, or all)
+# Rebuild a local Deep Dive TTS Docker image (kokoro, cosyvoice, or all)
 build-deepdive-image engine="kokoro":
     python3 tools/deepdive/deepdive.py build-image --engine {{engine}}
 

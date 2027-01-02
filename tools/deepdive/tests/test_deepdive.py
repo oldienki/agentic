@@ -179,8 +179,7 @@ class TestHostCLI(unittest.TestCase):
 
     def test_engine_discovery(self) -> None:
         engines = cli.discover_engines()
-        self.assertIn("kokoro", engines)
-        self.assertIn("piper", engines)
+        self.assertEqual(sorted(engines.keys()), ["cosyvoice", "kokoro"])
 
     def test_docker_timeout_resolution_and_expiry(self) -> None:
         import contextlib, io, os, subprocess
@@ -612,31 +611,6 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
             intro_txt = (mf_path.parent / "intro.md").read_text(encoding="utf-8")
             self.assertIn(f"**{third}:**", intro_txt)
 
-        # Explicit --engine silero and --engine piper for RU still scaffold their 3rd voices
-        for slug, eng, spk, voice_id in (
-            ("trio-ru-silero", "silero", "Айдар", "aidar"),
-            ("trio-ru-piper", "piper", "Денис", "ru_RU-denis-medium"),
-        ):
-            rc_alt = cli.main(
-                [
-                    "init",
-                    slug,
-                    "--project-root",
-                    str(self.repo),
-                    "--lang",
-                    "ru",
-                    "--engine",
-                    eng,
-                    "--speakers",
-                    "3",
-                ]
-            )
-            self.assertEqual(rc_alt, 0)
-            cfg_alt = common.parse_manifest(
-                self.repo / "docs" / "deepdives" / "src" / slug / "DeepDive.toml"
-            )
-            self.assertEqual(cfg_alt.voices[spk].voice, voice_id)
-
         # Edge: changing VoiceSpec.role does not alter TTS turn_cache_key
         v_a = common.VoiceSpec(speaker="Sam", voice="am_adam", speed=1.1, lang="en", role="Skeptic")
         v_b = common.VoiceSpec(speaker="Sam", voice="am_adam", speed=1.1, lang="en", role="Reviewer")
@@ -740,6 +714,40 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
             "ref:docs/deepdives/custom.wav|Привет мир", repo_root=self.repo
         )
         self.assertEqual(prompt_zs, "Привет мир")
+
+        # Happy: audiocpp command and request entry builder produce valid zero-shot & cross-lingual payloads
+        cmd = cv_runner._build_audiocpp_cmd(
+            cli_bin=Path("/opt/audiocpp/audiocpp_cli"),
+            model_path=Path("/opt/deepdive/models-cache/audio-cpp/cosyvoice3-q8_0.gguf"),
+            req_file=Path("/tmp/reqs.json"),
+            out_dir=Path("/tmp/out"),
+            threads=8,
+            backend_impl="optimized_v1",
+        )
+        self.assertIn("--request-sequence", cmd)
+        self.assertIn("optimized_v1", cmd)
+        self.assertIn("cosyvoice3.conv1d_direct=auto", cmd)
+
+        req_zs = cv_runner._build_request_entry(
+            req_id="k1",
+            text="Привет",
+            voice=common.VoiceSpec(speaker="Оксана", voice="ru_sofia", speed=1.1, lang="ru"),
+            ref_wav=custom_ref,
+            prompt_text="Эталонный текст",
+        )
+        self.assertEqual(req_zs["options"]["template_name"], "zero_shot")
+        self.assertAlmostEqual(req_zs["options"]["speed"], 1.1)
+        self.assertEqual(req_zs["reference_text"], "Эталонный текст")
+
+        req_xl = cv_runner._build_request_entry(
+            req_id="k2",
+            text="Привет",
+            voice=common.VoiceSpec(speaker="Оксана", voice="ref:x.wav", speed=1.0, lang="ru"),
+            ref_wav=custom_ref,
+            prompt_text="",
+        )
+        self.assertEqual(req_xl["options"]["template_name"], "cross_lingual")
+        self.assertNotIn("reference_text", req_xl)
 
         # Negative: unknown voice ID and path-traversal ref rejected
         with self.assertRaisesRegex(ValueError, "not found"):

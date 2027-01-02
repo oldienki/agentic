@@ -662,9 +662,14 @@
           height: 26px;
           padding: 0;
         }
-        .ctrl-btn-icon svg {
+        .ctrl-btn-icon svg,
+        #p-play svg {
           display: block;
           pointer-events: none;
+        }
+        #p-play {
+          gap: 0.3rem;
+          font-variant-numeric: tabular-nums;
         }
         .ctrl-btn:hover:not(:disabled) {
           border-color: var(--accent);
@@ -840,7 +845,7 @@
           <span id="p-time-dur">00:00</span>
         </div>
         <div class="controls">
-          <button type="button" class="ctrl-btn ctrl-btn-icon hidden" id="p-play" aria-label="Play" title="Play">${ICON_PLAY}</button>
+          <button type="button" class="ctrl-btn hidden" id="p-play" aria-label="Play" title="Play">${ICON_PLAY}</button>
           <button type="button" class="ctrl-btn" id="p-prev" aria-label="Previous slide" title="Previous slide">&larr;</button>
           <span class="counter" id="p-counter">1 / 1</span>
           <button type="button" class="ctrl-btn" id="p-next" aria-label="Next slide" title="Next slide">&rarr;</button>
@@ -1088,8 +1093,12 @@
     }
 
     function updatePlayButtonLabel() {
+      const langData = getActiveLangData();
       const label = state.playing ? "Pause" : "Play";
-      pEls.btnPlay.innerHTML = state.playing ? ICON_PAUSE : ICON_PLAY;
+      const icon = state.playing ? ICON_PAUSE : ICON_PLAY;
+      const durMs = langData?.audio?.duration_ms || 0;
+      pEls.btnPlay.innerHTML = durMs > 0 ? `${icon}<span>${formatTime(durMs)}</span>` : icon;
+      pEls.btnPlay.classList.toggle("ctrl-btn-icon", durMs <= 0);
       pEls.btnPlay.setAttribute("aria-label", label);
       pEls.btnPlay.title = label;
     }

@@ -21,6 +21,7 @@ This README is an overview. Each workflow file is the single source of its own r
 | Version history | [REVISION.md](REVISION.md) | Revision history from commits or tags. |
 | Upstream requests | [REQUEST.md](REQUEST.md) | Feature requests and bug reports for dependencies. |
 | Presentations | [PRESENTATION.md](PRESENTATION.md) | Markdown + Mermaid decks built to PDF/HTML/PPTX in Docker. |
+| Slidecasts | [SLIDECAST.md](SLIDECAST.md) | 3-language (`en`/`ru`/`es`), dual-theme (`light`/`dark`) blog HTML + inline SVG slidecasts. |
 | Deep Dives | [DEEPDIVE.md](DEEPDIVE.md) | Two-host audio and slide videos with local ONNX TTS. |
 | Binary investigation | [GHIDRA.md](GHIDRA.md) | Closed-source binaries and SDKs through a headless Ghidra MCP server. |
 

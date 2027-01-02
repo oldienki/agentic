@@ -1,4 +1,4 @@
-<!-- Generated: 2026-12-31 | Base commit: 5398780 -->
+<!-- Generated: 2027-01-02 | Base commit: 1b33a49 -->
 
 # Project Architecture: Agentic Workflow Framework
 
@@ -33,6 +33,7 @@ classDiagram
     class HostScript {
         +agentic-lint.py
         +link-skills.py
+        +research.py
     }
     class DockerTool {
         +presentation.py
@@ -53,12 +54,12 @@ classDiagram
 
 The repository splits into six functional areas under `agentic/`:
 
-- **Core workflows (`*.md`):** Router (`AGENTS.md`), lifecycle specs (`PROCESS.md`, `SKETCH.md`, `PROPOSAL.md`, `VALIDATE.md`, `WORKFLOW.md`, `REVIEW.md`, `REVIEW_AGENTS.md`), documentation specs (`REARCHITECT.md`, `STYLE.md`, `ARTICLE.md`, `REVISION.md`, `REQUEST.md`), and tool guides (`PRESENTATION.md`, `DEEPDIVE.md`, `GHIDRA.md`).
-- **Document templates (`templates/`):** Skeletons for local plans (`plan.md`), proposals (`proposal.md`), and design sketches (`sketch.md`).
+- **Core workflows (`*.md`):** Router (`AGENTS.md`), lifecycle specs (`PROCESS.md`, `SKETCH.md`, `PROPOSAL.md`, `VALIDATE.md`, `WORKFLOW.md`, `REVIEW.md`, `REVIEW_AGENTS.md`), documentation and research specs (`REARCHITECT.md`, `STYLE.md`, `ARTICLE.md`, `REVISION.md`, `REQUEST.md`, `RESEARCH.md`), and tool guides (`PRESENTATION.md`, `SLIDECAST.md`, `DEEPDIVE.md`, `GHIDRA.md`).
+- **Document templates (`templates/`):** Skeletons for local plans (`plan.md`), proposals (`proposal.md`), design sketches (`sketch.md`), and empirical research reports (`research.md`).
 - **Language guides (`lang/<lang>/`):** Full parity across all five languages (`rust`, `fs`, `python`, `bash`, `go`): Phase 4 `<LANG>_WORKFLOW.md`, `<LANG>_ARCHITECT.md`, slim `REVIEW.md` supplement referencing `REVIEW.md`, 21 schema-checked `review_roles/*.md` files, and durable `notes/`.
-- **Client skills (`skills/<name>/SKILL.md`):** Twelve thin skill descriptors for `agy` and Claude Code pointing to core workflows (`article`, `deepdive`, `ghidra`, `implement`, `presentation`, `proposal`, `re-architect`, `request`, `review`, `revision`, `sketch`, `validate`).
-- **Host scripts (`scripts/`):** `agentic-lint.py` validates host documents and self-checks `agentic/` (`--self`, `--format json`); `link-skills.py` registers and prunes (`--prune`) skills into `.agents/skills.json` and `.claude/skills/`; `bootstrap.py` idempotently onboards host repositories.
-- **Dockerized tools (`tools/`):** `presentation/` (Marp + Typst pure-vector SVG + Mermaid + Chromium + host-side `slidecast_pack.py` & standalone HTML previewer), `deepdive/` (Kokoro/Piper ONNX TTS + FFmpeg + `pack`), and `ghidra/` (headless `pyghidra-mcp` Streamable HTTP backend + helper scripts).
+- **Client skills (`skills/<name>/SKILL.md`):** Fourteen thin skill descriptors for `agy` and Claude Code pointing to core workflows (`article`, `deepdive`, `ghidra`, `implement`, `presentation`, `proposal`, `re-architect`, `request`, `research`, `review`, `revision`, `sketch`, `slidecast`, `validate`).
+- **Host scripts (`scripts/`):** `agentic-lint.py` validates host documents (including `docs/research/*.md`) and self-checks `agentic/` (`--self`, `--format json`); `link-skills.py` registers and prunes (`--prune`) skills into `.agents/skills.json` and `.claude/skills/`; `bootstrap.py` idempotently onboards host repositories.
+- **Tools (`tools/`):** `presentation/` (Marp + Typst pure-vector SVG + Mermaid + Chromium + host-side `slidecast_pack.py` & standalone HTML previewer), `deepdive/` (Kokoro/CosyVoice3 ONNX/audio.cpp TTS + FFmpeg + `pack`), `ghidra/` (headless `pyghidra-mcp` Streamable HTTP backend + helper scripts), and `research/` (zero-dependency host CLI `research.py` for capability probing, scratch scaffolding, distribution statistics, and scoped container/PID/netns cleanup).
 - **Task runner & CI (`Justfile`, `.github/workflows/`):** Local test and image recipes plus GitHub Actions workflows for unit tests + strict document linting (`ci.yml`) and path-scoped GHCR Docker image publishing (`deepdive-kokoro.yml`, `deepdive-cosyvoice.yml`, `ghidra-mcp.yml`, `presentation-marp.yml`, `presentation-typst.yml`).
 
 ```mermaid
@@ -71,7 +72,7 @@ flowchart TD
     Workflows --> Templates[templates/*.md]
     Workflows --> Langs[lang/ rust, fs, python, bash, go]
     Scripts[scripts/agentic-lint.py & link-skills.py] --> HostRepo
-    Tools[tools/ presentation, deepdive, ghidra] --> Docker[Docker Containers]
+    Tools[tools/ presentation, deepdive, ghidra, research] --> Docker[Docker Containers / Host Probes]
     Justfile --> Scripts
     Justfile --> Tools
 ```

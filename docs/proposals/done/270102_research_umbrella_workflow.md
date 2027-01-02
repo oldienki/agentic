@@ -1,11 +1,12 @@
 # Architecture Proposal: Research Umbrella Workflow and Tooling
-<!-- Link base: write standard relative Markdown links resolved from this file's directory (docs/proposals/). -->
+<!-- Link base: write standard relative Markdown links resolved from this file's directory (docs/proposals/done/). -->
 
-> **Note:** This proposal follows the workflow defined in [PROPOSAL.md](../../PROPOSAL.md).
+> **Note:** This proposal follows the workflow defined in [PROPOSAL.md](../../../PROPOSAL.md).
 
 - **Author:** Alexey Sudachan & Antigravity
 - **Created:** 2027-01-02
-- **Status:** created
+- **Status:** implemented
+- **Implemented:** 2027-01-02
 
 ## 1. Summary
 
@@ -14,16 +15,16 @@ This workflow supports standalone investigations and on-demand feasibility spike
 
 ## 2. Motivation
 
-- The current `agentic/` lifecycle ([PROCESS.md](../../PROCESS.md)) keeps Stages 1–3 (`SKETCH.md`, `PROPOSAL.md`, `VALIDATE.md`) strictly static. Agents cannot resolve empirical feasibility questions without ad-hoc scratch experiments that risk polluting the repository or skipping scientific controls.
-- Systems and embedded engineering regularly requires empirical verification: probing framework or closed-source SDK behavior (optionally with [GHIDRA.md](../../GHIDRA.md)), checking OS/kernel/kconfig capabilities in Docker or QEMU/KVM/`virtme-ng` environments (including external benches added as separate skills), simulating network topologies and impaired traffic, and running controlled algorithmic benchmarks.
+- The current `agentic/` lifecycle ([PROCESS.md](../../../PROCESS.md)) keeps Stages 1–3 (`SKETCH.md`, `PROPOSAL.md`, `VALIDATE.md`) strictly static. Agents cannot resolve empirical feasibility questions without ad-hoc scratch experiments that risk polluting the repository or skipping scientific controls.
+- Systems and embedded engineering regularly requires empirical verification: probing framework or closed-source SDK behavior (optionally with [GHIDRA.md](../../../GHIDRA.md)), checking OS/kernel/kconfig capabilities in Docker or QEMU/KVM/`virtme-ng` environments (including external benches added as separate skills), simulating network topologies and impaired traffic, and running controlled algorithmic benchmarks.
 - Without a canonical report schema (`docs/research/<slug>.md`), isolated scratch boundary (`project/research/<slug>/`), negative-control requirement, teardown checklist, and basic statistics helper, experiments drift into unverified anecdotes, leaked containers/VMs, or miscomputed benchmark percentiles.
 
 ## 3. Current Architecture
 
-- Core workflows live in top-level Markdown files under `agentic/` and are routed from [AGENTS.md](../../AGENTS.md) and linked from [PROCESS.md](../../PROCESS.md), [README.md](../../README.md), and [docs/HOWTO.md](../HOWTO.md).
-- Thirteen thin skill wrappers live under `skills/<name>/SKILL.md` and are registered via `scripts/link-skills.py` and checked against `AGENTS.md` by `SelfLinter.check_skills()` in [scripts/agentic-lint.py](../../scripts/agentic-lint.py).
+- Core workflows live in top-level Markdown files under `agentic/` and are routed from [AGENTS.md](../../../AGENTS.md) and linked from [PROCESS.md](../../../PROCESS.md), [README.md](../../../README.md), and [docs/HOWTO.md](../../HOWTO.md).
+- Thirteen thin skill wrappers live under `skills/<name>/SKILL.md` and are registered via `scripts/link-skills.py` and checked against `AGENTS.md` by `SelfLinter.check_skills()` in [scripts/agentic-lint.py](../../../scripts/agentic-lint.py).
 - Document templates live in `templates/` (`plan.md`, `proposal.md`, `sketch.md`) and are parity-checked against linter constants by `SelfLinter.check_templates()`.
-- Host CLIs under `scripts/` and `tools/` use Python 3.11+ standard library only (per [docs/NOTES.md](../NOTES.md)) and run their `unittest` suites via [Justfile](../../Justfile) (`just -f Justfile test`) and [.github/workflows/ci.yml](../../.github/workflows/ci.yml).
+- Host CLIs under `scripts/` and `tools/` use Python 3.11+ standard library only (per [docs/NOTES.md](../../NOTES.md)) and run their `unittest` suites via [Justfile](../../../Justfile) (`just -f Justfile test`) and [.github/workflows/ci.yml](../../../.github/workflows/ci.yml).
 - `docs/HOWTO.md` currently states "twelve thin skills" (line 104), which predates `slidecast` and will also need updating when `research` is added.
 
 ```mermaid
@@ -40,7 +41,7 @@ flowchart TD
 
 ### 4.1 Research Umbrella Workflow (`RESEARCH.md`), Template (`templates/research.md`), and Thin Skill (`skills/research/SKILL.md`)
 
-- **Create `RESEARCH.md`:** Define a 6-phase empirical investigation workflow (Phases 0–5) following [STYLE.md](../../STYLE.md):
+- **Create `RESEARCH.md`:** Define a 6-phase empirical investigation workflow (Phases 0–5) following [STYLE.md](../../../STYLE.md):
   - **Artifact boundaries:** Local throwaway harnesses, scripts, captures, and raw data live under `project/research/<slug>/` (untracked); durable reports live under `docs/research/<slug>.md` (tracked, never linking to `docs/proposals/`). Research never mutates repository production source files.
   - **Five Research Classes:** `framework-probe`, `os-capability`, `network-sim`, `perf-bench`, `feasibility-spike`. Each class defines required validity checks (for example, version/SHA256 pinning, kconfig vs. seccomp separation, interface/qdisc counter checks, warmup + release builds + dispersion metrics).
   - **Isolation ladder:** Choose the lowest-friction faithful environment: host userspace → Linux `netns` / Docker → lightweight VM (`virtme-ng` / QEMU+KVM / external bench) → static RE (`ghidra`) plus dynamic harness.
@@ -117,7 +118,7 @@ flowchart LR
 
 ## 6. Implementation Plan
 
-Execute this plan under [WORKFLOW.md](../../WORKFLOW.md) using the Standard change plan tier (local file `project/PLAN_research_umbrella_workflow.md`).
+Execute this plan under [WORKFLOW.md](../../../WORKFLOW.md) using the Standard change plan tier (local file `project/PLAN_research_umbrella_workflow.md`).
 
 ### Phase 1 — Workflow Guide, Template, and Thin Skill
 - **Goal:** Create the canonical research workflow, report template, and thin skill adapter.
@@ -188,10 +189,10 @@ Execute this plan under [WORKFLOW.md](../../WORKFLOW.md) using the Standard chan
   - Run `agentic/` git commands with `-C agentic` (or inside `agentic/`) because `agentic/` is a nested Git repository.
   - When `init` generates a draft `docs/research/<slug>.md`, set `Status: active` and `Verdict: pending` and avoid leaving `<...>` placeholders in header fields that `init` fills so the draft starts cleanly or clearly flags remaining unfilled fields.
 - **Reference material:**
-  - [docs/NOTES.md](../NOTES.md) — Python stdlib rule, English convention, verification gates.
-  - [lang/python/PYTHON_ARCHITECT.md](../../lang/python/PYTHON_ARCHITECT.md) — CLI design, subprocess and path-safety invariants.
-  - [GHIDRA.md](../../GHIDRA.md) and [REQUEST.md](../../REQUEST.md) — Reference structure for specialized workflows and report templates.
-  - [scripts/agentic-lint.py](../../scripts/agentic-lint.py) — Existing `check_upstream()` and `SelfLinter` patterns to mirror.
+  - [docs/NOTES.md](../../NOTES.md) — Python stdlib rule, English convention, verification gates.
+  - [lang/python/PYTHON_ARCHITECT.md](../../../lang/python/PYTHON_ARCHITECT.md) — CLI design, subprocess and path-safety invariants.
+  - [GHIDRA.md](../../../GHIDRA.md) and [REQUEST.md](../../../REQUEST.md) — Reference structure for specialized workflows and report templates.
+  - [scripts/agentic-lint.py](../../../scripts/agentic-lint.py) — Existing `check_upstream()` and `SelfLinter` patterns to mirror.
 
 ## 8. Testing Strategy
 

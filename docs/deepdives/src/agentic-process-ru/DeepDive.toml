@@ -1,0 +1,44 @@
+[deepdive]
+title = "Процесс агентной разработки"
+subtitle = "Как превратить хаотичные AI-сессии в воспроизводимый инженерный цикл"
+author = "Oldie"
+date = "2027-01"
+lang = "ru"
+engine = "piper"
+formats = ["slidecast"]
+presentation = "agentic-process-ru"
+output_dir = "output/deepdives"
+turn_pause_ms = 160
+same_speaker_pause_ms = 80
+segment_pause_ms = 500
+normalize_loudness = true
+
+[voices]
+"Алекс" = { voice = "ru_RU-dmitri-medium", speed = 1.04, role = "Ведущий" }
+"Майя" = { voice = "ru_RU-irina-medium", speed = 1.02, role = "Архитектор" }
+"Сэм" = { voice = "ru_RU-denis-medium", speed = 1.04, role = "Скептик" }
+
+[pronunciation]
+"AI" = "эй ай"
+"Git" = "гит"
+"Docker" = "докер"
+"SHA256" = "ша двести пятьдесят шесть"
+"API" = "эй пи ай"
+"MCP" = "эм си пи"
+"Ghidra" = "гидра"
+"agentic" = "аджентик"
+"bootstrap" = "бутстрэп"
+"Triad" = "триад"
+"PR" = "пи ар"
+
+[[segments]]
+file = "intro.md"
+title = "Зачем нужна структура"
+
+[[segments]]
+file = "lifecycle.md"
+title = "Цикл и подключение"
+
+[[segments]]
+file = "execution.md"
+title = "Реализация и компромиссы"

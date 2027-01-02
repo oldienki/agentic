@@ -1,0 +1,40 @@
+[deepdive]
+title = "The Agentic Development Process"
+subtitle = "Turning ad-hoc AI coding into a repeatable engineering workflow"
+author = "Oldie"
+date = "2027-01"
+lang = "en"
+engine = "kokoro"
+formats = ["slidecast"]
+presentation = "agentic-process"
+output_dir = "output/deepdives"
+turn_pause_ms = 160
+same_speaker_pause_ms = 80
+segment_pause_ms = 500
+normalize_loudness = true
+
+[voices]
+Alex = { voice = "am_michael", speed = 1.18, role = "Host" }
+Maya = { voice = "af_heart", speed = 1.12, role = "Architect" }
+Sam = { voice = "am_adam", speed = 1.14, role = "Skeptic" }
+
+[pronunciation]
+"AI" = "A-I"
+"CLI" = "C-L-I"
+"SHA256" = "shah two fifty six"
+"MCP" = "M-C-P"
+"ONNX" = "on-ix"
+"PR" = "P-R"
+"API" = "A-P-I"
+
+[[segments]]
+file = "intro.md"
+title = "Why Structure Matters"
+
+[[segments]]
+file = "lifecycle.md"
+title = "Lifecycle & Setup"
+
+[[segments]]
+file = "execution.md"
+title = "Execution & Trade-offs"

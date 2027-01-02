@@ -1,0 +1,40 @@
+[deepdive]
+title = "El proceso de desarrollo agéntico"
+subtitle = "De sesiones improvisadas con IA a ingeniería repetible"
+author = "Oldie"
+date = "2027-01"
+lang = "es"
+engine = "kokoro"
+formats = ["slidecast"]
+presentation = "agentic-process-es"
+output_dir = "output/deepdives"
+turn_pause_ms = 160
+same_speaker_pause_ms = 80
+segment_pause_ms = 500
+normalize_loudness = true
+
+[voices]
+Alex = { voice = "em_alex", speed = 1.08, role = "Anfitrión" }
+Maya = { voice = "ef_dora", speed = 1.05, role = "Arquitecta" }
+Sam = { voice = "em_santa", speed = 1.06, role = "Escéptico" }
+
+[pronunciation]
+"IA" = "I-A"
+"CLI" = "C-L-I"
+"SHA256" = "sha doscientos cincuenta y seis"
+"API" = "A-P-I"
+"MCP" = "M-C-P"
+"PR" = "P-R"
+"Triad" = "tríada"
+
+[[segments]]
+file = "intro.md"
+title = "Por qué importa la estructura"
+
+[[segments]]
+file = "lifecycle.md"
+title = "Ciclo de vida y conexión"
+
+[[segments]]
+file = "execution.md"
+title = "Ejecución y compromisos"

@@ -187,6 +187,20 @@
       width: min(100%, calc((100vh - 135px) * 16 / 9));
     }
 
+    #player-host[data-presentation],
+    #player-host[data-pseudo-fs] {
+      position: fixed;
+      inset: 0;
+      width: 100vw !important;
+      height: 100dvh;
+      z-index: 9998;
+      background: var(--background);
+    }
+
+    #player-host[data-pseudo-fs] {
+      z-index: 9999;
+    }
+
     /* Grid layout: contact sheet of all slides */
     .workspace[data-layout="grid"] {
       max-width: 1440px;
@@ -330,6 +344,21 @@
 
     const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2];
 
+    const ICON_PLAY =
+      '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+    const ICON_PAUSE =
+      '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
+    const ICON_TRANSCRIPT =
+      '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 8h8M8 12h6"/></svg>';
+    const ICON_NOTES =
+      '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="15 3 15 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>';
+    const ICON_PRESENTATION =
+      '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>';
+    const ICON_FULLSCREEN =
+      '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+    const ICON_EXIT_FULLSCREEN =
+      '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+
     const state = {
       pack: null,
       lang: "",
@@ -340,6 +369,7 @@
       ccExplicit: false,
       notesOpen: false,
       transcriptOpen: false,
+      presentationMode: false,
       pseudoFs: false,
       speakerMeta: new Map(),
       simulatedPostLang: "auto",
@@ -389,15 +419,22 @@
           font-family: var(--font-app);
         }
         :host(:fullscreen),
-        :host([data-pseudo-fs]) {
+        :host([data-pseudo-fs]),
+        :host([data-presentation]) {
           background: var(--background);
           width: 100vw;
           height: 100dvh;
-          padding: 1rem;
+          padding: 0.75rem 1rem;
           display: flex !important;
           flex-direction: column;
           justify-content: center;
           align-items: center;
+          overflow-y: auto;
+        }
+        :host([data-presentation]) {
+          position: fixed;
+          inset: 0;
+          z-index: 9998;
         }
         :host([data-pseudo-fs]) {
           position: fixed;
@@ -405,9 +442,18 @@
           z-index: 9999;
         }
         :host(:fullscreen) .player,
-        :host([data-pseudo-fs]) .player {
+        :host([data-pseudo-fs]) .player,
+        :host([data-presentation]) .player {
           width: min(100%, calc((100dvh - 110px) * 16 / 9));
+          max-height: 100%;
           margin: auto;
+          display: flex;
+          flex-direction: column;
+        }
+        :host([data-presentation]) .notes-drawer,
+        :host([data-presentation]) .transcript-drawer {
+          max-height: 22dvh;
+          overflow-y: auto;
         }
         .player {
           border: 1px solid var(--border);
@@ -605,6 +651,20 @@
           padding: 0.25rem 0.55rem;
           border-radius: 5px;
           cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          line-height: 1;
+          min-height: 26px;
+        }
+        .ctrl-btn-icon {
+          width: 28px;
+          height: 26px;
+          padding: 0;
+        }
+        .ctrl-btn-icon svg {
+          display: block;
+          pointer-events: none;
         }
         .ctrl-btn:hover:not(:disabled) {
           border-color: var(--accent);
@@ -780,17 +840,18 @@
           <span id="p-time-dur">00:00</span>
         </div>
         <div class="controls">
-          <button type="button" class="ctrl-btn hidden" id="p-play" aria-label="Play or pause">Play</button>
-          <button type="button" class="ctrl-btn" id="p-prev" aria-label="Previous slide">&larr;</button>
+          <button type="button" class="ctrl-btn ctrl-btn-icon hidden" id="p-play" aria-label="Play" title="Play">${ICON_PLAY}</button>
+          <button type="button" class="ctrl-btn" id="p-prev" aria-label="Previous slide" title="Previous slide">&larr;</button>
           <span class="counter" id="p-counter">1 / 1</span>
-          <button type="button" class="ctrl-btn" id="p-next" aria-label="Next slide">&rarr;</button>
+          <button type="button" class="ctrl-btn" id="p-next" aria-label="Next slide" title="Next slide">&rarr;</button>
           <select class="chapter-select hidden" id="p-chapters" aria-label="Jump to chapter"></select>
           <span class="spacer"></span>
-          <button type="button" class="ctrl-btn hidden" id="p-speed" aria-label="Playback speed">1x</button>
-          <button type="button" class="ctrl-btn hidden" id="p-cc" aria-pressed="false" aria-label="Toggle subtitles">CC</button>
-          <button type="button" class="ctrl-btn hidden" id="p-transcript-btn" aria-pressed="false" aria-label="Toggle dialogue transcript">Transcript</button>
-          <button type="button" class="ctrl-btn" id="p-notes-btn" aria-pressed="false" aria-label="Toggle speaker notes">Notes</button>
-          <button type="button" class="ctrl-btn" id="p-fs" aria-label="Fullscreen">Fullscreen</button>
+          <button type="button" class="ctrl-btn hidden" id="p-speed" aria-label="Playback speed" title="Playback speed">1x</button>
+          <button type="button" class="ctrl-btn hidden" id="p-cc" aria-pressed="false" aria-label="Toggle subtitles" title="Toggle subtitles">CC</button>
+          <button type="button" class="ctrl-btn ctrl-btn-icon hidden" id="p-transcript-btn" aria-pressed="false" aria-label="Transcript" title="Transcript">${ICON_TRANSCRIPT}</button>
+          <button type="button" class="ctrl-btn ctrl-btn-icon" id="p-notes-btn" aria-pressed="false" aria-label="Notes" title="Notes">${ICON_NOTES}</button>
+          <button type="button" class="ctrl-btn ctrl-btn-icon" id="p-pres-btn" aria-pressed="false" aria-label="Presentation mode" title="Presentation mode">${ICON_PRESENTATION}</button>
+          <button type="button" class="ctrl-btn ctrl-btn-icon" id="p-fs" aria-pressed="false" aria-label="Fullscreen" title="Fullscreen">${ICON_FULLSCREEN}</button>
         </div>
         <div class="sub-drawer" id="p-sub-drawer" aria-live="polite"></div>
         <div class="transcript-drawer" id="p-transcript-drawer" role="region" aria-label="Dialogue transcript"></div>
@@ -821,6 +882,7 @@
       btnCc: playerShadow.getElementById("p-cc"),
       btnTranscript: playerShadow.getElementById("p-transcript-btn"),
       btnNotes: playerShadow.getElementById("p-notes-btn"),
+      btnPres: playerShadow.getElementById("p-pres-btn"),
       btnFs: playerShadow.getElementById("p-fs"),
       audio: playerShadow.getElementById("p-audio"),
     };
@@ -1026,13 +1088,10 @@
     }
 
     function updatePlayButtonLabel() {
-      const langData = getActiveLangData();
-      if (state.playing) {
-        pEls.btnPlay.textContent = "❚❚ Pause";
-        return;
-      }
-      const durMs = langData?.audio?.duration_ms || 0;
-      pEls.btnPlay.textContent = durMs > 0 ? `▶ Play · ${formatTime(durMs)}` : "▶ Play";
+      const label = state.playing ? "Pause" : "Play";
+      pEls.btnPlay.innerHTML = state.playing ? ICON_PAUSE : ICON_PLAY;
+      pEls.btnPlay.setAttribute("aria-label", label);
+      pEls.btnPlay.title = label;
     }
 
     function renderSubtitleNodes(container, cue) {
@@ -1193,8 +1252,8 @@
       pEls.btnNext.disabled = state.slideIndex >= slides.length - 1;
 
       const notes = (slide.notes || "").trim();
-      pEls.btnNotes.disabled = !notes;
-      pEls.btnNotes.setAttribute("aria-pressed", String(state.notesOpen && Boolean(notes)));
+      pEls.btnNotes.disabled = false;
+      pEls.btnNotes.setAttribute("aria-pressed", String(state.notesOpen));
       if (state.notesOpen && notes) {
         pEls.notesDrawer.textContent = notes;
         pEls.notesDrawer.classList.add("visible");
@@ -1505,20 +1564,45 @@
       updateSubtitles();
     });
 
+    function syncViewportModes() {
+      const isFs = Boolean(document.fullscreenElement) || state.pseudoFs;
+      const isPres = state.presentationMode;
+      document.documentElement.style.overflow = (state.pseudoFs || isPres) ? "hidden" : "";
+      pEls.root.setAttribute("data-layout", isFs || isPres || state.layout === "presentation" ? "presentation" : "blog");
+
+      const fsLabel = isFs ? "Exit Fullscreen" : "Fullscreen";
+      pEls.btnFs.innerHTML = isFs ? ICON_EXIT_FULLSCREEN : ICON_FULLSCREEN;
+      pEls.btnFs.setAttribute("aria-label", fsLabel);
+      pEls.btnFs.title = fsLabel;
+      pEls.btnFs.setAttribute("aria-pressed", String(isFs));
+
+      const presLabel = isPres ? "Exit presentation mode" : "Presentation mode";
+      pEls.btnPres.innerHTML = ICON_PRESENTATION;
+      pEls.btnPres.setAttribute("aria-label", presLabel);
+      pEls.btnPres.title = presLabel;
+      pEls.btnPres.setAttribute("aria-pressed", String(isPres));
+    }
+
+    function setPresentationMode(active) {
+      if (state.presentationMode === active) return;
+      state.presentationMode = active;
+      if (active) {
+        els.playerHost.setAttribute("data-presentation", "");
+      } else {
+        els.playerHost.removeAttribute("data-presentation");
+      }
+      syncViewportModes();
+    }
+
     function setPseudoFullscreen(active) {
       if (state.pseudoFs === active) return;
       state.pseudoFs = active;
       if (active) {
         els.playerHost.setAttribute("data-pseudo-fs", "");
-        document.documentElement.style.overflow = "hidden";
       } else {
         els.playerHost.removeAttribute("data-pseudo-fs");
-        document.documentElement.style.overflow = "";
       }
-      const isFs = Boolean(document.fullscreenElement) || state.pseudoFs;
-      pEls.root.setAttribute("data-layout", isFs || state.layout === "presentation" ? "presentation" : "blog");
-      pEls.btnFs.textContent = isFs ? "Exit Fullscreen" : "Fullscreen";
-      pEls.btnFs.setAttribute("aria-pressed", String(isFs));
+      syncViewportModes();
     }
 
     // Bind player controls
@@ -1565,6 +1649,15 @@
       state.notesOpen = !state.notesOpen;
       renderSlideStage();
     });
+    pEls.btnPres.addEventListener("click", () => {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+      if (state.pseudoFs) {
+        setPseudoFullscreen(false);
+      }
+      setPresentationMode(!state.presentationMode);
+    });
     pEls.btnFs.addEventListener("click", () => {
       if (state.pseudoFs) {
         setPseudoFullscreen(false);
@@ -1579,10 +1672,7 @@
       }
     });
     document.addEventListener("fullscreenchange", () => {
-      const isFs = Boolean(document.fullscreenElement) || state.pseudoFs;
-      pEls.root.setAttribute("data-layout", isFs || state.layout === "presentation" ? "presentation" : "blog");
-      pEls.btnFs.textContent = isFs ? "Exit Fullscreen" : "Fullscreen";
-      pEls.btnFs.setAttribute("aria-pressed", String(isFs));
+      syncViewportModes();
     });
 
     pEls.audio.addEventListener("play", () => {
@@ -1632,9 +1722,10 @@
       if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
       const langData = getActiveLangData();
       if (!langData) return;
-      if (e.key === "Escape" && state.pseudoFs) {
+      if (e.key === "Escape" && (state.pseudoFs || state.presentationMode)) {
         e.preventDefault();
-        setPseudoFullscreen(false);
+        if (state.pseudoFs) setPseudoFullscreen(false);
+        if (state.presentationMode) setPresentationMode(false);
         return;
       }
       if (e.key === "ArrowRight") {
@@ -1657,7 +1748,9 @@
       } else if (e.key.toLowerCase() === "c") {
         if (!pEls.btnCc.classList.contains("hidden")) pEls.btnCc.click();
       } else if (e.key.toLowerCase() === "n") {
-        if (!pEls.btnNotes.disabled) pEls.btnNotes.click();
+        pEls.btnNotes.click();
+      } else if (e.key.toLowerCase() === "p") {
+        pEls.btnPres.click();
       } else if (e.key.toLowerCase() === "t") {
         setTheme(state.theme === "dark" ? "light" : "dark");
       } else if (e.key.toLowerCase() === "f") {

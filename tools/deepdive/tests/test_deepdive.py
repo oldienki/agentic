@@ -580,10 +580,10 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
         from unittest import mock
 
         # Happy: init --speakers 3 across en/ru/es + --presentation
-        for slug, lang, expected_voice in (
-            ("trio-en", "en", "am_adam"),
-            ("trio-ru", "ru", "ru_RU-denis-medium"),
-            ("trio-es", "es", "em_santa"),
+        for slug, lang, expected_engine, expected_voice in (
+            ("trio-en", "en", "kokoro", "am_adam"),
+            ("trio-ru", "ru", "silero", "eugene"),
+            ("trio-es", "es", "kokoro", "em_santa"),
         ):
             rc = cli.main(
                 [
@@ -604,12 +604,34 @@ class TestSlidecastVttAndSpanishVoices(unittest.TestCase):
             self.assertEqual(rc, 0)
             mf_path = self.repo / "docs" / "deepdives" / "src" / slug / "DeepDive.toml"
             cfg = common.parse_manifest(mf_path)
+            self.assertEqual(cfg.engine, expected_engine)
             self.assertEqual(list(cfg.voices.keys()), ["Alex", "Maya", "Sam"])
             self.assertEqual(cfg.voices["Sam"].voice, expected_voice)
             self.assertEqual(cfg.voices["Sam"].role, "Skeptic")
             self.assertEqual(cfg.presentation, "arch")
             intro_txt = (mf_path.parent / "intro.md").read_text(encoding="utf-8")
             self.assertIn("**Sam:**", intro_txt)
+
+        # Explicit --engine piper for RU still scaffolds Piper 3rd voice
+        rc_piper = cli.main(
+            [
+                "init",
+                "trio-ru-piper",
+                "--project-root",
+                str(self.repo),
+                "--lang",
+                "ru",
+                "--engine",
+                "piper",
+                "--speakers",
+                "3",
+            ]
+        )
+        self.assertEqual(rc_piper, 0)
+        cfg_piper = common.parse_manifest(
+            self.repo / "docs" / "deepdives" / "src" / "trio-ru-piper" / "DeepDive.toml"
+        )
+        self.assertEqual(cfg_piper.voices["Sam"].voice, "ru_RU-denis-medium")
 
         # Edge: changing VoiceSpec.role does not alter TTS turn_cache_key
         v_a = common.VoiceSpec(speaker="Sam", voice="am_adam", speed=1.1, lang="en", role="Skeptic")

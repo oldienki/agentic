@@ -6,8 +6,8 @@ This document defines the workflow, script format, pronunciation rules, slide sy
 
 * **Source of truth:** Every episode lives as plain-text Markdown dialogue segments and a `DeepDive.toml` manifest under `docs/deepdives/src/<slug>/` (tracked in Git).
 * **Generated media stays out of Git:** Compiled audio, video, and narrated slidecast bundles (`mp3`, `opus`, `wav`, `mp4`, `<slug>.slidecast/`) are written to `output/deepdives/` (gitignored). Per-line TTS caches and preview clips live in `.cache/deepdive/` (gitignored).
-* **100% local synthesis:** All built-in engines run completely offline inside Docker containers on CPU (`kokoro` for natural English and Spanish, `piper` for fast Russian and English). No source documents or scripts leave the machine.
-* **Pluggable TTS engines:** Each episode declares `engine = "kokoro"` or `engine = "piper"` in `DeepDive.toml`. Adding another engine only requires creating `agentic/tools/deepdive/engines/<engine>/Dockerfile` and `runner.py`.
+* **100% local synthesis:** All built-in engines run completely offline inside Docker containers on CPU (`kokoro` for natural English and Spanish, `silero` v5 for high-quality 48 kHz Russian with native stress/homographs, and `piper` as a lightweight ONNX fallback for Russian/English). No source documents or scripts leave the machine.
+* **Pluggable TTS engines:** Each episode declares `engine = "kokoro"`, `engine = "silero"`, or `engine = "piper"` in `DeepDive.toml`. Adding another engine only requires creating `agentic/tools/deepdive/engines/<engine>/Dockerfile` and `runner.py`.
 * **Per-line SHA256 cache:** Every spoken turn is cached individually by `(engine, voice, speed, lang, speech_text)`. Editing one line re-synthesizes only that line and re-stitches audio/video in seconds via `ffmpeg` with EBU R128 loudness normalization.
 * **Declarative slide sync (zero manual timestamps):** For `mp4` video, dialogue segments declare `<!-- slide: ... -->` cues referencing slides from a linked presentation under `docs/presentations/src/<doc-name>/`. Exact per-slide durations, smooth crossfades, MP4 chapters, and toggleable soft subtitles are computed automatically from synthesized clip lengths.
 
@@ -96,8 +96,9 @@ title = "Real Failure Walkthrough"
 
 | Engine | Languages | Recommended Voices | Notes |
 | :--- | :--- | :--- | :--- |
-| `kokoro` | English (US/UK), ES, FR, IT, PT, JA, ZH | US: `am_michael`, `af_heart`, `af_bella`, `am_adam`, `am_puck`, `af_sarah`; UK: `bm_george`, `bf_emma`; ES: `em_alex`, `ef_dora`, `em_santa` | Natural conversational prosody on CPU (82M ONNX). `init --lang es --speakers 3` uses `em_alex`, `ef_dora`, and `em_santa`. |
-| `piper` | Russian, English | RU: `ru_RU-dmitri-medium`, `ru_RU-irina-medium`, `ru_RU-denis-medium`; EN: `en_US-ryan-medium`, `en_US-lessac-medium`, `en_US-amy-medium` | Very fast ONNX CPU synthesis; supports 2–3 distinct personas per language. |
+| `kokoro` | English (US/UK), ES, FR, IT, PT, JA, ZH | US: `am_michael`, `af_heart`, `am_adam`; UK: `bf_emma`, `bm_george`; ES: `em_alex`, `ef_dora`, `em_santa`, plus weighted blends (`ef_dora:0.65+af_bella:0.35`, `em_alex:0.55+bm_george:0.45`) | Natural conversational prosody on CPU (82M ONNX). See [docs/VOICES.md](docs/VOICES.md) for top 5 voices & default roles. |
+| `silero` | Russian (default for `--lang ru`) | RU (48 kHz): `aidar`, `xenia`, `eugene`, `kseniya`, `baya` | High-clarity Russian CPU synthesis with automatic stress (`put_accent`), `ё` (`put_yo`), homograph resolution, and manual `+` stress marks. |
+| `piper` | Russian, English (lightweight fallback) | RU: `ru_RU-dmitri-medium`, `ru_RU-irina-medium`, `ru_RU-denis-medium`; EN: `en_US-ryan-medium`, `en_US-lessac-medium`, `en_US-amy-medium` | Very fast ONNX CPU synthesis; compact fallback image. |
 
 ---
 

@@ -38,9 +38,9 @@ docker image inspect ghcr.io/oldienki/presentation-typst:latest >/dev/null 2>&1 
 Before writing any slides, ground every claim in the source article, `docs/`, and live code (never link to `docs/proposals/` or `docs/proposals/done/`; follow [STYLE.md](STYLE.md)), then propose a compact storyboard to the user:
 
 1. **Scope & audience:** Confirm the topic, target languages (default `en`, `ru`, `es`), master language (default `en`), whether narration is requested (`silent` vs `narrated` on all or selected languages), and whether raster images are needed (`engine = "typst"` by default; `engine = "marp"` only for rasters).
-2. **Source directives (explicit vs implicit):** Inspect the source document for explicit author hints (topics, slide transition points, persona count `2` or `3`, speaker names/roles, tone, or pacing).
-   * If explicit directives are present (e.g., an author brief section or `<!-- slidecast-brief ... -->` block), treat them as the binding blueprint.
-   * If absent and narration is requested, propose the cast size (`2` personas for guided walkthroughs; `3` personas such as `Host` + `Architect` + `Skeptic` for architectural trade-offs and debates), roles, slide transition beats, and target runtime (typically 3–7 minutes) during storyboard review.
+2. **Source directives (explicit vs implicit):** Inspect the source document for explicit author hints (topics, slide transition points, persona count `2` or `3`, speaker names/roles, tone, or pacing). Consult [docs/VOICES.md](docs/VOICES.md) for the 5 recommended voices per language (`en`, `ru`, `es`) and their 3 default roles (`Host`, `Architect`, `Skeptic`).
+   * If explicit directives are present (e.g., an author brief section or `<!-- slidecast-brief ... -->` block overriding cast/voices for any language), treat them as the binding blueprint.
+   * If absent and narration is requested, propose the cast size (`2` personas for guided walkthroughs; `3` personas such as `Host` + `Architect` + `Skeptic` for architectural trade-offs and debates), roles from [docs/VOICES.md](docs/VOICES.md), slide transition beats, and target runtime (typically 3–7 minutes) during storyboard review.
 3. **Blog slide budget:** Target **6–10 slides** total (including cover). Blog readers skim embedded slidecasts inside an article column (~736px wide), so keep decks tighter than conference talks.
 4. **Storyboard table:** List segments, slide count, 1-line takeaway, visual layout per slide, and (when narrated) speaker focus and transition points. Wait for user alignment before authoring.
 
@@ -112,7 +112,7 @@ python3 agentic/tools/presentation/presentation.py build <slug>-es
 If narration is enabled for all or selected languages, scaffold and synthesize `docs/deepdives/src/<slug>{,-ru,-es}/` linked to the built presentation slidecasts (`presentation = "<slug>"`, `formats = ["slidecast"]`):
 
 ```bash
-# Scaffold 2 or 3 personas (en/es use kokoro; ru uses piper with dmitri, irina, denis)
+# Scaffold 2 or 3 personas (en/es use kokoro; ru defaults to silero v5; see docs/VOICES.md)
 python3 agentic/tools/deepdive/deepdive.py init <slug> \
   --lang en --formats slidecast --speakers 3 --presentation <slug>
 python3 agentic/tools/deepdive/deepdive.py init <slug>-ru \

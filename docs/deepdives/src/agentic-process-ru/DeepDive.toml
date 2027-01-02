@@ -4,7 +4,7 @@ subtitle = "Как превратить хаотичные AI-сессии в в
 author = "Oldie"
 date = "2027-01"
 lang = "ru"
-engine = "piper"
+engine = "silero"
 formats = ["slidecast"]
 presentation = "agentic-process-ru"
 output_dir = "output/deepdives"
@@ -14,9 +14,9 @@ segment_pause_ms = 500
 normalize_loudness = true
 
 [voices]
-"Алекс" = { voice = "ru_RU-dmitri-medium", speed = 1.04, role = "Ведущий" }
-"Майя" = { voice = "ru_RU-irina-medium", speed = 1.02, role = "Архитектор" }
-"Сэм" = { voice = "ru_RU-denis-medium", speed = 1.04, role = "Скептик" }
+"Алекс" = { voice = "aidar", speed = 1.0, role = "Ведущий" }
+"Майя" = { voice = "xenia", speed = 1.0, role = "Архитектор" }
+"Сэм" = { voice = "eugene", speed = 1.0, role = "Скептик" }
 
 [pronunciation]
 "AI" = "эй ай"

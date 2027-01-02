@@ -327,6 +327,14 @@ def run_engine_container(
 def default_voices_toml(engine_name: str, lang: str, speakers: int = 2) -> str:
     if speakers not in (2, 3):
         raise ValueError(f"Unsupported speaker count '{speakers}' (expected 2 or 3)")
+    if engine_name == "silero":
+        lines = [
+            'Alex = { voice = "aidar", speed = 1.0, role = "Host" }',
+            'Maya = { voice = "xenia", speed = 1.0, role = "Architect" }',
+        ]
+        if speakers == 3:
+            lines.append('Sam = { voice = "eugene", speed = 1.0, role = "Skeptic" }')
+        return "\n".join(lines) + "\n"
     if engine_name == "piper":
         if lang == "ru":
             lines = [
@@ -372,7 +380,7 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     engines = discover_engines()
     lang = args.lang.lower()
-    engine_name = (args.engine or ("piper" if lang == "ru" else "kokoro")).lower()
+    engine_name = (args.engine or ("silero" if lang == "ru" else "kokoro")).lower()
     require_engine(engine_name, engines)
 
     formats = [f.strip().lower() for f in args.formats.split(",") if f.strip()]
@@ -679,7 +687,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--subtitle", default="", help="Episode subtitle")
     p_init.add_argument("--author", default="", help="Author / show name")
     p_init.add_argument("--lang", default="en", help="Language code (default: en)")
-    p_init.add_argument("--engine", default=None, help="TTS engine (default: kokoro for en, piper for ru)")
+    p_init.add_argument("--engine", default=None, help="TTS engine (default: silero for ru, kokoro for en/es)")
     p_init.add_argument("--formats", default="mp3", help="Comma-separated formats: mp3,opus,wav,mp4,slidecast (default: mp3)")
     p_init.add_argument("--speakers", type=int, default=2, choices=[2, 3], help="Number of persona voices to scaffold (2 or 3; default: 2)")
     p_init.add_argument("--presentation", default="", help="Optional linked presentation slug under docs/presentations/src/")

@@ -61,20 +61,46 @@ class KokoroSynthesizer:
 
         self._kokoro = Kokoro(str(MODEL_PATH), str(VOICES_PATH))
 
+    def _resolve_voice(self, voice_spec: str):
+        """Return a Kokoro voice name or a weighted blended style vector (`v1:0.6+v2:0.4`)."""
+        raw = voice_spec.strip()
+        if "+" not in raw:
+            return raw
+        parts = [p.strip() for p in raw.split("+") if p.strip()]
+        weighted: list[tuple[str, float]] = []
+        total_w = 0.0
+        for part in parts:
+            if ":" in part:
+                name, w_str = part.split(":", 1)
+                weight = float(w_str.strip())
+            else:
+                name, weight = part, 1.0
+            if weight <= 0:
+                raise ValueError(f"Voice blend weight must be positive in '{voice_spec}'")
+            weighted.append((name.strip(), weight))
+            total_w += weight
+        blended = None
+        for name, weight in weighted:
+            vec = self._kokoro.get_voice_style(name) * (weight / total_w)
+            blended = vec if blended is None else (blended + vec)
+        return blended
+
     def __call__(self, text: str, voice: common.VoiceSpec, out_wav: Path) -> None:
         import numpy as np  # pylint: disable=import-outside-toplevel
         import soundfile as sf  # pylint: disable=import-outside-toplevel
 
         lang_code = LANG_MAP.get(voice.lang.lower(), "en-us")
-        if voice.voice.startswith(("bf_", "bm_")) and voice.lang.lower() == "en":
+        first_voice = voice.voice.split("+", 1)[0].split(":", 1)[0].strip()
+        if first_voice.startswith(("bf_", "bm_")) and voice.lang.lower() == "en":
             lang_code = "en-gb"
+        resolved_voice = self._resolve_voice(voice.voice)
 
         parts = []
         sample_rate = 24000
         for chunk in chunk_text(text):
             samples, sr = self._kokoro.create(
                 chunk,
-                voice=voice.voice,
+                voice=resolved_voice,
                 speed=voice.speed,
                 lang=lang_code,
             )

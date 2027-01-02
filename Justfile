@@ -57,8 +57,8 @@ lint-docs workspace=".." *args="":
 lint-self *args="":
     python3 scripts/agentic-lint.py check --self --strict {{args}}
 
-# Run every unit test suite (scripts, presentation, deepdive, ghidra); no Docker required
-test: test-scripts test-presentation test-deepdive test-ghidra
+# Run every unit test suite (scripts, presentation, deepdive, ghidra, research); no Docker required
+test: test-scripts test-presentation test-deepdive test-ghidra test-research
 
 # Run Ghidra MCP tooling unit tests (docker and pyghidra are faked)
 test-ghidra:
@@ -84,3 +84,7 @@ publish-deepdive-image engine="kokoro":
 # Run Deep Dive tooling unit tests
 test-deepdive:
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/deepdive/tests -v
+
+# Run empirical research helper unit tests
+test-research:
+    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/research/tests -v

@@ -146,6 +146,11 @@ class TestTemplatesMatchLinter(unittest.TestCase):
     def test_sketch_template(self) -> None:
         self.assertEqual(self.sections("sketch.md"), tuple(n.lower() for n in lint.SKETCH_SECTIONS))
 
+    def test_research_template(self) -> None:
+        self.assertEqual(self.sections("research.md"), tuple(n.lower() for n in lint.RESEARCH_SECTIONS))
+        fields = lint.header_fields((TEMPLATES / "research.md").read_text(encoding="utf-8").splitlines())
+        self.assertEqual(tuple(fields), lint.RESEARCH_FIELDS)
+
 
 class TestHappyPath(LintTestCase):
     def test_conforming_project_has_no_findings(self) -> None:
@@ -359,6 +364,52 @@ class TestNegativeCases(LintTestCase):
         ):
             self.assertIn(expected, msgs)
 
+    def test_research_reports_triad_and_doc_links(self) -> None:
+        sections = "\n".join(f"## {i}. {name}\n\nText.\n" for i, name in enumerate(lint.RESEARCH_SECTIONS, 1))
+        valid_active = (
+            "# Research Report: Active Probe\n\n"
+            "- **Author:** tester\n- **Date:** 2027-01-02\n- **Status:** active\n"
+            "- **Class:** os-capability\n- **Verdict:** pending\n- **Environment:** Linux 6.8 (x86_64)\n\n"
+            f"{sections}"
+        )
+        valid_concluded = valid_active.replace("active", "concluded", 1).replace("pending", "conditional", 1)
+        self.repo.write("docs/research/active-probe.md", valid_active)
+        self.repo.write("docs/research/done_probe.md", valid_concluded)
+        self.assertEqual(self.run_lint(["research", "doc-links"]), [])
+
+        # Edge/negative: concluded with pending verdict, bad filename, bad enums, placeholders, missing section, proposal link
+        bad_report = (
+            "# Research Report: Bad\n\n"
+            "- **Author:** <you>\n- **Date:** nope\n- **Status:** concluded\n"
+            "- **Class:** magic\n- **Verdict:** pending\n\n"
+            "See [prop](../proposals/demo.md).\n\n"
+            "## 1. Question and Hypothesis\n"
+        )
+        self.repo.write("docs/research/Bad-Report.md", bad_report)
+        msgs = " ".join(self.messages(self.run_lint(["research", "doc-links"])))
+        for expected in (
+            "research: research report file name should be lowercase slug",
+            "research: missing header field 'Environment'",
+            "research: Date must be an ISO 8601 date",
+            "research: Class must be one of",
+            "research: Verdict must be one of",
+            "research: header field 'Author' still contains an unfilled placeholder",
+            "research: missing section 'Reproduction'",
+            "doc-links: documentation points at a proposal",
+        ):
+            self.assertIn(expected, msgs)
+
+    def test_research_init_output_passes_strict_lint(self) -> None:
+        research_mod = load_module("research_cli_for_lint_test", SCRIPT_PATH.parent.parent / "tools" / "research" / "research.py")
+        research_mod.init_research(
+            self.repo.root,
+            "fresh-spike",
+            "feasibility-spike",
+            author="tester",
+            environment="Linux 6.8 (x86_64)",
+        )
+        self.assertEqual(self.run_lint(["research", "doc-links"]), [])
+
     def test_cli_exit_codes(self) -> None:
         self.repo.write("docs/proposals/demo.md", proposal_text())  # only a validation warning
         sink = io.StringIO()
@@ -413,6 +464,7 @@ class TestSelfLinter(unittest.TestCase):
                 "self-reviews: referenced role file not found",
                 "self-reviews: role file must define the 5 canonical '###' sections",
                 "self-templates: missing template 'proposal.md'",
+                "self-templates: missing template 'research.md'",
                 "self-templates: plan template header fields",
             ):
                 self.assertIn(expected, msgs)

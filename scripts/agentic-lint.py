@@ -22,7 +22,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-CHECKS = ("doc-links", "proposals", "validation", "plans", "sketches", "architecture", "upstream")
+CHECKS = ("doc-links", "proposals", "validation", "plans", "sketches", "architecture", "upstream", "research")
 
 PROPOSAL_SECTIONS = (
     "Summary",
@@ -74,6 +74,20 @@ UPSTREAM_SECTIONS = (
 )
 UPSTREAM_STATES = {"draft", "sent", "accepted", "rejected", "implemented", "superseded"}
 UPSTREAM_CLASSES = {"defect", "missing-api", "missing-feature", "ergonomics"}
+RESEARCH_FIELDS = ("Author", "Date", "Status", "Class", "Verdict", "Environment")
+RESEARCH_SECTIONS = (
+    "Question and Hypothesis",
+    "Environment and Versions",
+    "Methodology and Controls",
+    "Evidence and Measurements",
+    "Verdict and Constraints",
+    "Reproduction",
+    "Next Steps and Handoffs",
+)
+RESEARCH_STATES = {"active", "concluded", "superseded"}
+RESEARCH_CLASSES = {"framework-probe", "os-capability", "network-sim", "perf-bench", "feasibility-spike"}
+RESEARCH_VERDICTS = {"feasible", "infeasible", "conditional", "inconclusive"}
+RESEARCH_SLUG_FILE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*\.md$")
 STALE_DAYS = 14
 
 VALIDATION_HEADING = "Validation Record"
@@ -285,6 +299,8 @@ class Linter:
             self.check_architecture()
         if "upstream" in only:
             self.check_upstream()
+        if "research" in only:
+            self.check_research()
         return self.findings
 
     def check_placeholders(self, path: Path, fields: dict[str, tuple[str, int]], check: str) -> None:
@@ -601,6 +617,44 @@ class Linter:
                 if name.lower() not in found:
                     self.add(path, 1, "warning", "upstream", f"missing section '{name}'")
 
+    # -- empirical research reports (RESEARCH.md)
+
+    def check_research(self) -> None:
+        research_dir = self.root / "docs" / "research"
+        if not research_dir.is_dir():
+            return
+        for path in sorted(research_dir.glob("*.md")):
+            if not path.is_file():
+                continue
+            if not RESEARCH_SLUG_FILE_RE.fullmatch(path.name):
+                self.add(path, 1, "warning", "research",
+                         "research report file name should be lowercase slug (^[a-z0-9][a-z0-9_-]*\\.md$)")
+            lines = self.read(path)
+            fields = header_fields(lines)
+            for key in RESEARCH_FIELDS:
+                if key not in fields:
+                    self.add(path, 1, "error", "research", f"missing header field '{key}'")
+            if "Date" in fields and not ISO_DATE_RE.fullmatch(fields["Date"][0]):
+                self.add(path, fields["Date"][1], "error", "research", "Date must be an ISO 8601 date (YYYY-MM-DD)")
+            status_val = fields["Status"][0] if "Status" in fields else ""
+            if "Status" in fields and status_val not in RESEARCH_STATES:
+                self.add(path, fields["Status"][1], "error", "research",
+                         f"Status must be one of {', '.join(sorted(RESEARCH_STATES))}, found '{status_val}'")
+            if "Class" in fields and fields["Class"][0] not in RESEARCH_CLASSES:
+                self.add(path, fields["Class"][1], "error", "research",
+                         f"Class must be one of {', '.join(sorted(RESEARCH_CLASSES))}, found '{fields['Class'][0]}'")
+            if "Verdict" in fields:
+                verdict_val, verdict_line = fields["Verdict"]
+                allowed = RESEARCH_VERDICTS | ({"pending"} if status_val == "active" else set())
+                if verdict_val not in allowed:
+                    self.add(path, verdict_line, "error", "research",
+                             f"Verdict must be one of {', '.join(sorted(allowed))}, found '{verdict_val}'")
+            self.check_placeholders(path, fields, "research")
+            found = headings(lines)
+            for name in RESEARCH_SECTIONS:
+                if name.lower() not in found:
+                    self.add(path, 1, "warning", "research", f"missing section '{name}'")
+
 
 # --------------------------------------------------------------------------- framework self-linter
 
@@ -728,6 +782,7 @@ class SelfLinter:
             "proposal.md": tuple(s.lower() for s in PROPOSAL_SECTIONS),
             "plan.md": tuple(s.lower() for s in PLAN_SECTIONS_STANDARD),
             "sketch.md": tuple(s.lower() for s in SKETCH_SECTIONS),
+            "research.md": tuple(s.lower() for s in RESEARCH_SECTIONS),
         }
         for name, want_sections in expected.items():
             path = templates / name
@@ -742,6 +797,10 @@ class SelfLinter:
                 got_fields = tuple(header_fields(lines))
                 if got_fields != PLAN_FIELDS:
                     self.add(path, 1, "error", "self-templates", f"plan template header fields {got_fields} do not match PLAN_FIELDS")
+            if name == "research.md":
+                got_fields = tuple(header_fields(lines))
+                if got_fields != RESEARCH_FIELDS:
+                    self.add(path, 1, "error", "self-templates", f"research template header fields {got_fields} do not match RESEARCH_FIELDS")
 
 
 # --------------------------------------------------------------------------- CLI

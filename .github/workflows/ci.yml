@@ -32,6 +32,9 @@ jobs:
       - name: Run ghidra unit tests
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/ghidra/tests -v
 
+      - name: Run research unit tests
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/research/tests -v
+
       - name: Lint workflow documents
         run: python3 scripts/agentic-lint.py check --root . --strict
 
